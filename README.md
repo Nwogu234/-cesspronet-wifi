@@ -101,6 +101,10 @@ Setup:
 3. Set `CRON_SECRET` in Vercel. Vercel Cron calls `/api/cron/notify` once a day (all the Hobby plan allows).
 4. For reminders on time, add `SITE_URL` and the same `CRON_SECRET` as GitHub Actions secrets. `.github/workflows/notify.yml` then calls it every 15 minutes.
 
+### Customer accounts: email confirmation and forgotten passwords
+
+A customer who gives an email gets a confirmation link (72 h). Only confirmed addresses get notice and reminder emails or password reset links. `/forgot` emails a 1-hour, single-use reset link; tokens are stored only as SHA-256 hashes. Phone-only customers ask support: staff find them in `/admin/customers`, check identity, and make a 24-hour link to send on WhatsApp. Setting a new password signs out older logins. Customers can add or change their email on My plan. Migration `0009_account_security.sql`.
+
 ### Branding
 
 `public/logo.png` shows in the top bar, `public/logo-white.png` on the dark banner, and `src/app/icon.png` is the browser icon.

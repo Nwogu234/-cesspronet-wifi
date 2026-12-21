@@ -85,11 +85,11 @@ type NoticeRow = {
 };
 type EmailTo = { id: string; email: string };
 
-/** Customers to email about a notice: those who bought a plan (at that lodge, for a lodge notice) in the last 120 days. */
+/** Customers to email about a notice (confirmed addresses only): those who bought a plan (at that lodge, for a lodge notice) in the last 120 days. */
 async function emailAudience(n: { kind: string; lodge_id: string | null }): Promise<EmailTo[]> {
   return q<EmailTo>(
     `select c.id, c.email from customers c
-      where c.email is not null and c.email_alerts and ($2 <> 'promo' or c.email_promos)
+      where c.email is not null and c.email_verified_at is not null and c.email_alerts and ($2 <> 'promo' or c.email_promos)
         and exists (select 1 from orders o where o.customer_id = c.id and o.status = 'fulfilled'
                       and o.created_at > now() - interval '120 days' and ($1::uuid is null or o.lodge_id = $1))`, [n.lodge_id, n.kind]);
 }
@@ -166,7 +166,7 @@ export async function sendPlanReminders(): Promise<{ orders: number; sent: numbe
   const due = await q<{ order_id: string; customer_id: string; email: string | null; email_alerts: boolean; email_promos: boolean; plan_name: string; lodge_name: string; slug: string; ends_at: Date; stage: string; promo: boolean }>(
     `with st(stage, from_min, to_min, promo) as (select * from jsonb_to_recordset($1::jsonb) as t(stage text, "from" int, "to" int, promo boolean)),
      x as (
-       select o.id order_id, o.customer_id, cu.email, cu.email_alerts, cu.email_promos, o.lodge_id, o.fulfilled_at, p.name plan_name, l.name lodge_name, l.slug,
+       select o.id order_id, o.customer_id, case when cu.email_verified_at is not null then cu.email end email, cu.email_alerts, cu.email_promos, o.lodge_id, o.fulfilled_at, p.name plan_name, l.name lodge_name, l.slug,
               coalesce(case when c.last_synced_at is not null and c.time_left_seconds is not null
                             then c.last_synced_at + make_interval(secs => c.time_left_seconds) end,
                        coalesce(c.first_used_at, o.fulfilled_at) + make_interval(mins => p.duration_minutes)) ends_at,
@@ -176,7 +176,7 @@ export async function sendPlanReminders(): Promise<{ orders: number; sent: numbe
         where o.status = 'fulfilled' and p.duration_minutes is not null and o.fulfilled_at > now() - interval '120 days'
           and c.state in ('sold', 'delivered')
           and (exists (select 1 from push_subscriptions s where s.customer_id = o.customer_id)
-               or ($2 and cu.email is not null and cu.email_alerts))
+               or ($2 and cu.email is not null and cu.email_verified_at is not null and cu.email_alerts))
           and not exists (select 1 from orders o2 where o2.customer_id = o.customer_id and o2.lodge_id = o.lodge_id
                             and o2.status = 'fulfilled' and o2.fulfilled_at > o.fulfilled_at))
      select x.order_id, x.customer_id, x.email, x.email_alerts, x.email_promos, x.plan_name, x.lodge_name, x.slug, x.ends_at, st.stage, st.promo

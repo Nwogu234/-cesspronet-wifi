@@ -20,7 +20,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <p><button>Log in</button></p>
       </form>
       <p style={{ textAlign: 'center', margin: '18px 0 6px' }}><Link className="btn alt" href={`/register?${keep}`}>New here? Create an account</Link></p>
-      <p className="muted">Forgot your password? Message support from the <Link href="/help">Help page</Link>.</p>
+      <p className="muted"><Link href="/forgot">Forgot your password?</Link></p>
       <p className="muted">Cesspro staff? <Link href="/admin/login">Admin log in</Link></p>
     </div>
   );

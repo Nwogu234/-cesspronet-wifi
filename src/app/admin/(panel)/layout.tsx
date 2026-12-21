@@ -17,6 +17,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <Link href="/admin/sales">Sales</Link>
         <Link href="/admin/disable">Codes to disable</Link>
         <Link href="/admin/notices">Notices</Link>
+        <Link href="/admin/customers">Customers</Link>
         <span className="sep" />
         <Link href="/admin/leads">Leads{newLeads > 0 && <span className="tag warn" style={{ marginLeft: 6 }}>{newLeads}</span>}</Link>
         <Link href="/admin/jobs">Jobs</Link>

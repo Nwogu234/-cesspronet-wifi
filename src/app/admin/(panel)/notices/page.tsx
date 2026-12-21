@@ -44,7 +44,7 @@ export default async function Notices({ searchParams }: { searchParams: Promise<
   const configured = pushConfigured();
   const mailOn = emailConfigured();
   const emailers = (await q<{ n: string; promos: string }>(
-    `select count(*) filter (where email_alerts) n, count(*) filter (where email_alerts and email_promos) promos from customers where email is not null`))[0];
+    `select count(*) filter (where email_alerts) n, count(*) filter (where email_alerts and email_promos) promos from customers where email is not null and email_verified_at is not null`))[0];
   const cronSet = Boolean(process.env.CRON_SECRET);
   const live = notices.filter((n) => !n.ended_at && !(n.ends_at && new Date(n.ends_at).getTime() <= Date.now()));
   const past = notices.filter((n) => !live.includes(n));
@@ -61,7 +61,7 @@ export default async function Notices({ searchParams }: { searchParams: Promise<
 
       <div className="grid">
         <div className="card stat"><div className="muted">Phones with alerts on</div><div className="price">{Number(subs.total)}</div><div className="muted">{Number(subs.customers)} customer accounts · {Number(subs.promos)} accept offers</div></div>
-        <div className="card stat"><div className="muted">Customers with email</div><div className="price">{Number(emailers.n)}</div><div className="muted">{Number(emailers.promos)} accept offers</div></div>
+        <div className="card stat"><div className="muted">Customers with a confirmed email</div><div className="price">{Number(emailers.n)}</div><div className="muted">{Number(emailers.promos)} accept offers</div></div>
         <div className="card stat"><div className="muted">Showing on the site now</div><div className="price">{live.filter((n) => n.show_on_site && new Date(n.starts_at).getTime() <= Date.now()).length}</div><div className="muted">notices</div></div>
       </div>
 

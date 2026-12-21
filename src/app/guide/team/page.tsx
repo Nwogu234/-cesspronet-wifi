@@ -67,6 +67,11 @@ export default function TeamGuide() {
         <p>When you revoke a code here, the site stops showing it as valid but <strong>cannot switch it off on the router yet</strong>. It goes on this list. Disable or remove it in the router&apos;s User Manager, then tick it done.</p>
       </div>
       <div className="card">
+        <h3>8. Customers and forgotten passwords</h3>
+        <p>Customers who gave an email confirm it from a link we email them. Then <strong>Forgot your password?</strong> on the log in page emails them a reset link that works for 1 hour.</p>
+        <p>A customer with only a phone number (or an email they never confirmed) cannot do that, so they message support. Find them under <strong>Customers</strong>, <strong>check it is really them</strong> (call the number on the account, or ask for a recent payment reference), then press <strong>Make password reset link</strong> and send it on WhatsApp. The link works once, for 24 hours. A new password logs out every other phone on that account.</p>
+      </div>
+      <div className="card">
         <h3>7. Notices and alerts</h3>
         <p>Tell customers about <strong>maintenance</strong>, an <strong>outage</strong>, an <strong>offer</strong> or general news, for one lodge or all of them. Each notice can show as a banner on the WiFi pages between the times you choose, be sent to phones as a notification and by email (now or at a set time), or any mix. Press <strong>End now</strong> when the work is finished.</p>
         <p>Customers turn alerts on from their receipt or My plan. Customers who gave an email address get the same by email, with an unsubscribe link in every email. The site also sends <strong>plan reminders</strong> by itself: before a plan runs out, when it has ended, and buy-again reminders 2 days, 1 week and 2 weeks later (only to people who accepted offers). You can switch the reminders off on the same page.</p>

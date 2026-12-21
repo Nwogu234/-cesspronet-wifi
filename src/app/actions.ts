@@ -7,6 +7,7 @@ import { currentCustomer, safeNext, signInCustomer } from '@/lib/auth';
 import { normalisePhone, str } from '@/lib/format';
 import { beginCheckout, orderByReference, settle } from '@/lib/orders';
 import { paymentMode } from '@/lib/paystack';
+import { sendVerifyEmail } from '@/lib/account';
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 
@@ -73,6 +74,7 @@ export async function register(form: FormData) {
     throw e;
   }
   if (!row) fail('That phone number already has an account. Please log in instead.');
+  if (email) await sendVerifyEmail(row!.id).catch((e) => console.warn('[verify] send failed', String(e)));
   await afterSignIn(row!.id, form, next);
 }
 

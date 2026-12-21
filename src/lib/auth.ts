@@ -31,16 +31,17 @@ async function setCookie(name: string, sub: string, aud: string, days: number) {
   });
 }
 
-async function readCookie(name: string, aud: string): Promise<string | null> {
+async function readToken(name: string, aud: string): Promise<{ sub: string; iat: number } | null> {
   const token = (await cookies()).get(name)?.value;
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret(), { audience: aud });
-    return payload.sub ?? null;
+    return payload.sub ? { sub: payload.sub, iat: payload.iat ?? 0 } : null;
   } catch {
     return null;
   }
 }
+const readCookie = async (name: string, aud: string) => (await readToken(name, aud))?.sub ?? null;
 
 export type Customer = { id: string; full_name: string; phone: string; email: string | null };
 export type Admin = { id: string; full_name: string; email: string; role: 'owner' | 'admin' };
@@ -51,9 +52,12 @@ export async function signOutCustomer() { (await cookies()).delete(CUSTOMER_COOK
 export async function signOutAdmin() { (await cookies()).delete(ADMIN_COOKIE); }
 
 export async function currentCustomer(): Promise<Customer | null> {
-  const id = await readCookie(CUSTOMER_COOKIE, 'customer');
-  if (!id) return null;
-  return one<Customer>('select id, full_name, phone, email from customers where id = $1', [id]);
+  const t = await readToken(CUSTOMER_COOKIE, 'customer');
+  if (!t) return null;
+  // A password change signs out every login made before it.
+  return one<Customer>(
+    `select id, full_name, phone, email from customers
+      where id = $1 and (password_changed_at is null or floor(extract(epoch from password_changed_at)) <= $2)`, [t.sub, t.iat]);
 }
 
 export async function requireCustomer(next: string): Promise<Customer> {

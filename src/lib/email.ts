@@ -27,14 +27,15 @@ export async function readUnsubscribe(token: string): Promise<{ customerId: stri
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-export type AlertEmail = { to: string; customerId: string; subject: string; heading: string; body: string; button: string; path: string; promo: boolean };
+export type AlertEmail = { to: string; customerId: string; subject: string; heading: string; body: string; button: string; path: string; promo: boolean; transactional?: boolean };
 
 async function render(m: AlertEmail) {
   const url = `${siteUrl()}${m.path}`;
-  const unsub = await unsubscribeUrl(m.customerId, m.promo ? 'promos' : 'all');
-  const why = m.promo ? 'You get offers because you bought Cesspro Networks WiFi.' : 'You get these because you bought Cesspro Networks WiFi.';
-  const stop = m.promo ? 'Stop offers and buy-again emails' : 'Stop these emails';
-  const text = `${m.heading}\n\n${m.body}\n\n${m.button}: ${url}\n\n--\nCesspro Networks\n${why} ${stop}: ${unsub}`;
+  const unsub = m.transactional ? '' : await unsubscribeUrl(m.customerId, m.promo ? 'promos' : 'all');
+  const why = m.transactional ? 'You got this because this address was used for a Cesspro Networks WiFi account.'
+    : m.promo ? 'You get offers because you bought Cesspro Networks WiFi.' : 'You get these because you bought Cesspro Networks WiFi.';
+  const stop = m.transactional ? '' : m.promo ? 'Stop offers and buy-again emails' : 'Stop these emails';
+  const text = `${m.heading}\n\n${m.body}\n\n${m.button}: ${url}\n\n--\nCesspro Networks\n${why}${unsub ? ` ${stop}: ${unsub}` : ''}`;
   const html = `<!doctype html><html><body style="margin:0;background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1d1d1f">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:28px 14px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fff;border-radius:18px;overflow:hidden">
@@ -44,11 +45,11 @@ async function render(m: AlertEmail) {
 <p style="font-size:16px;line-height:1.5;margin:0 0 22px;white-space:pre-wrap">${esc(m.body)}</p>
 <a href="${esc(url)}" style="display:inline-block;background:#0071e3;color:#fff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:980px">${esc(m.button)}</a>
 </td></tr></table>
-<p style="font-size:12px;color:#86868b;max-width:520px;margin:16px auto 0;line-height:1.5">${esc(why)} <a href="${esc(unsub)}" style="color:#86868b">${esc(stop)}</a></p>
+<p style="font-size:12px;color:#86868b;max-width:520px;margin:16px auto 0;line-height:1.5">${esc(why)}${unsub ? ` <a href="${esc(unsub)}" style="color:#86868b">${esc(stop)}</a>` : ''}</p>
 </td></tr></table></body></html>`;
   return {
     from: process.env.EMAIL_FROM, to: m.to, subject: m.subject, text, html,
-    headers: { 'List-Unsubscribe': `<${unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+    ...(unsub ? { headers: { 'List-Unsubscribe': `<${unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } } : {}),
   };
 }
 
