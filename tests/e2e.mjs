@@ -10,7 +10,7 @@ const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; }
 
 // lodge link from router login page
 await p.goto(`${B}/connect?router=PINK%20LODGE%20ROUTER`);
-ok(p.url().endsWith('/l/pink-lodge'), 'router name leads to Pink Lodge');
+ok(p.url().endsWith('/l/okc-lodge'), 'old router name leads to OKC Lodge');
 // buy without account -> login -> register
 await p.locator('.card', { hasText: '2days 6gb' }).getByRole('button', { name: 'Buy' }).click();
 await p.waitForURL(/\/login/);
@@ -18,7 +18,7 @@ await p.getByRole('link', { name: 'Create an account' }).click();
 await p.fill('#name', 'Ada Test'); await p.fill('#phone', '0801 234 5678'); await p.fill('#password', 'secret12');
 await p.check('input[name=consent]');
 await p.getByRole('button', { name: 'Create account' }).click();
-await p.waitForURL(/\/l\/pink-lodge/);
+await p.waitForURL(/\/l\/okc-lodge/);
 ok(true, 'registered and returned to the lodge page');
 await p.locator('.card', { hasText: '2days 6gb' }).getByRole('button', { name: 'Buy' }).click();
 await p.waitForURL(/\/pay\/fake/);
@@ -53,7 +53,7 @@ await q.getByRole('button', { name: 'Create account' }).click();
 await q.waitForURL(/register\?e=/);
 ok((await q.textContent('main')).includes('already has an account'), 'duplicate phone refused');
 // wrong password
-await q.goto(`${B}/login`); await q.fill('#phone', '08012345678'); await q.fill('#password', 'wrong');
+await q.goto(`${B}/login`); await q.fill('#who', '08012345678'); await q.fill('#password', 'wrong');
 await q.getByRole('button', { name: 'Log in' }).click(); await q.waitForURL(/login\?e=1/);
 ok(true, 'wrong password refused');
 
@@ -63,9 +63,9 @@ const g = await a.goto(`${B}/admin`);
 ok(a.url().includes('/admin/login'), 'admin pages need a login');
 await a.fill('#email', 'owner@test.local'); await a.fill('#password', 'local-test-pass');
 await a.getByRole('button', { name: 'Log in' }).click(); await a.waitForURL(`${B}/admin`);
-ok((await a.textContent('main')).includes('₦1,000'), 'stock page shows today\'s sale');
+ok((await a.textContent('main')).includes('₦1,050'), 'stock page shows today\'s sale incl. ₦50 fee');
 await a.goto(`${B}/admin/upload`);
-await a.selectOption('select[name=lodge]', 'Pink Lodge'); await a.selectOption('select[name=plan]', '2days 6gb');
+await a.selectOption('select[name=lodge]', 'OKC Lodge'); await a.selectOption('select[name=plan]', '2days 6gb');
 await a.fill('input[name=batch]', 'E2E'); await a.fill('textarea', 'NEW1\nNEW2\nDEMO1\nbad code');
 await a.getByRole('button', { name: 'Upload' }).click(); await a.waitForURL(/report=/);
 const rep = await a.textContent('.note');
@@ -79,9 +79,9 @@ await a.getByRole('button', { name: 'Disabled on router' }).click();
 await a.waitForSelector('.tag.ok');
 ok(true, 'disable task ticked');
 await a.goto(`${B}/admin/plans`);
-await a.locator('details', { hasText: 'Add a plan at BGL' }).locator('summary').click();
-const f = a.locator('details', { hasText: 'Add a plan at BGL' });
-await f.locator('input[name=name]').fill('3hrs'); await f.locator('input[name=price]').fill('300'); await f.locator('input[name=duration_label]').fill('3 hours');
+await a.locator('details', { hasText: 'Add a plan at BGL Old' }).locator('summary').click();
+const f = a.locator('details', { hasText: 'Add a plan at BGL Old' });
+await f.locator('input[name=name]').fill('3hrs'); await f.locator('input[name=price]').fill('300'); await f.locator('input[name=duration_value]').fill('3'); await f.locator('select[name=duration_unit]').selectOption('hour');
 await f.getByRole('button', { name: 'Add plan' }).click(); await a.waitForURL(/saved=1/);
 ok((await a.textContent('main')).includes('3hrs'), 'plan added');
 await a.goto(`${B}/admin`); await a.screenshot({ path: '/tmp/e2e/stock.png', fullPage: true });

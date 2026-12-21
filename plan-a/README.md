@@ -6,7 +6,7 @@ Nothing in this folder changes a router. `discover.py` only reads.
 
 ## Step 1: read the truth off each router
 
-Run `discover.py` once per router (Pink Lodge first). It needs:
+Run `discover.py` once per router (OKC Lodge first, router still named PINK LODGE ROUTER). It needs:
 
 - a way to reach the router's REST API (`www-ssl` service). Options, in order of preference: Paschal's existing channel if he has one; from a laptop on the lodge network; later, our own WireGuard tunnel.
 - a router user in a read-only group with the `read`, `api` and `rest-api` policies.
@@ -17,7 +17,7 @@ Note: MKController's adoption may restrict router services to its own gateway ad
 
 ## Step 2 onwards (not built yet, by design)
 
-1. Backup and export the router. Create a limited automation user. Add a router-initiated WireGuard tunnel to our server. Restrict the API to the tunnel address. Pink Lodge only.
+1. Backup and export the router. Create a limited automation user. Add a router-initiated WireGuard tunnel to our server. Restrict the API to the tunnel address. OKC Lodge only.
 2. Generation service: after `fulfil_order` finds no uploaded stock, or instead of stock, create the User Manager user and user-profile on the router, store `router_user_id` on the `codes` row, deliver.
 3. Usage sync: fill `first_used_at`, `time_left_seconds`, `data_left_bytes`, `last_synced_at` on `codes`. The My plan page already shows these when present.
 4. Revoke on router directly, replacing the manual disable list.

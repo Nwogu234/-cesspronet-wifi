@@ -19,7 +19,7 @@ function JobForm({ j }: { j?: Job }) {
     <form action={saveJob}>
       {j && <input type="hidden" name="id" value={j.id} />}
       <div className="row">
-        <div style={{ flexBasis: 280 }}><label>Job title</label><input name="title" required defaultValue={j?.title} placeholder="CCTV for Pink Lodge" /></div>
+        <div style={{ flexBasis: 280 }}><label>Job title</label><input name="title" required defaultValue={j?.title} placeholder="CCTV for OKC Lodge" /></div>
         <div><label>Service</label>
           <input name="service" list="svc-options" defaultValue={j?.service ?? ''} />
         </div>

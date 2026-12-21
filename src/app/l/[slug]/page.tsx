@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { one, q } from '@/lib/db';
-import { naira } from '@/lib/format';
+import { naira, serviceFeeKobo } from '@/lib/format';
 import { buy } from '../../actions';
 
 const MESSAGES: Record<string, string> = {
@@ -19,6 +19,7 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
     `select p.id, p.name, p.price_kobo, p.duration_label, p.data_label, p.speed_label, p.devices, s.available
        from plans p join plan_stock s on s.plan_id = p.id
       where p.lodge_id = $1 and p.active order by p.sort_order, p.price_kobo`, [lodge.id]);
+  const fee = serviceFeeKobo();
   return (
     <>
       <section className="hero">
@@ -43,6 +44,7 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
             <div className="card plan" key={p.id}>
               <div className="name">{p.name}</div>
               <div className="price">{naira(p.price_kobo)}</div>
+              {fee > 0 && <div className="muted fee">+ {naira(fee)} service fee · {naira(p.price_kobo + fee)} at checkout</div>}
               <ul className="specs">
                 <li><span>Time</span><span>{p.duration_label}</span></li>
                 <li><span>Data</span><span>{p.data_label ?? 'Unlimited'}</span></li>

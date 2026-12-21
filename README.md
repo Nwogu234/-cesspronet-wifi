@@ -10,7 +10,8 @@ Sells WiFi codes for the CessproNet lodges online.
 | Path | What |
 |---|---|
 | `db/migrations/0001_init.sql` | Database tables and the functions that hold, sell and import codes |
-| `db/seed-lodges.sql` | The four lodges |
+| `db/seed-lodges.sql` | The five lodges: OKC Lodge, Lospino A, Lospino D, BGL Old, BGL New |
+| `db/seed-plans.sql` | The flyer's plans and prices for every lodge |
 | `db/seed-demo.sql` | Made-up plans and codes for trying the site. Never run on the live database |
 | `src/app` | The site: buy flow, My plan, Help, and `/admin` |
 | `src/lib/orders.ts` | Checkout and payment settlement |
@@ -53,10 +54,10 @@ node tests/e2e.mjs                                           # needs the site on
 
 ## Go live checklist
 
-1. **Database:** create a Neon (or any Postgres) database and set `DATABASE_URL`. Every build runs `scripts/migrate.mjs`, which applies new files in `db/migrations/` once each. For the live database, also run `db/seed-lodges.sql` once and leave `SEED_DEMO` unset.
+1. **Database:** create a Neon (or any Postgres) database and set `DATABASE_URL`. Every build runs `scripts/migrate.mjs`, which applies new files in `db/migrations/` once each. For the live database, also run `db/seed-lodges.sql` then `db/seed-plans.sql` once and leave `SEED_DEMO` unset.
 2. **Hosting:** import this repo into Vercel. Add the variables from `.env.example` under Settings > Environment Variables. `DATABASE_SSL=require`, and use the pooled connection string.
 3. **Admins:** set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` for the first deploy to create the owner, or run `scripts/create-admin.mjs`. Run it again for Paschal.
-4. **Plans:** in `/admin/plans`, add each lodge's real plans and prices. The plan name must match the name used in uploads.
+4. **Plans:** `db/seed-plans.sql` loads the flyer's plans at every lodge; change prices in `/admin/plans`. Every checkout adds a service fee of `SERVICE_FEE_NAIRA` (default ₦50, 0 turns it off), shown on the plan cards, Paystack and the receipt. The plan name must match the name used in uploads.
 5. **Codes:** upload a batch in `/admin/upload`.
 6. **Paystack:** set `PAYMENT_MODE=paystack` and the **test** secret key first. In the Paystack dashboard set the webhook URL to `https://YOUR-DOMAIN/api/paystack/webhook`. Do a test purchase. Then switch to the live key.
 7. **Routers (Paschal, one lodge at a time, backup first):** add the site and Paystack to each router's walled garden and add a Buy link to the login page (below).
@@ -99,7 +100,7 @@ Paste one code per line and choose lodge, plan and batch in the form. Or upload 
 
 ```csv
 code,password,lodge,plan,batch,generated_on
-A7KP,,Pink Lodge,2days 6gb,PL-2026-12-21,2026-12-21
+A7KP,,OKC Lodge,2days 6gb,PL-2026-12-21,2026-12-21
 ```
 
 Leave `password` empty when it equals the code. Codes are letters and numbers only and keep their exact case.
