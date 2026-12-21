@@ -43,14 +43,21 @@ export async function uploadCodes(form: FormData) {
   redirect(`/admin/upload?report=${batch!.id}`);
 }
 
+const UNIT_MINUTES: Record<string, number> = { hour: 60, day: 1440, week: 10080, month: 43200 };
+
+/** "3" + "hour" becomes 180 minutes and the label "3 hours". A month counts as 30 days. */
+function duration(value: number | null, unit: string): { duration_label: string; duration_minutes: number | null } {
+  if (!value || !UNIT_MINUTES[unit]) return { duration_label: '', duration_minutes: null };
+  return { duration_label: `${value} ${unit}${value === 1 ? '' : 's'}`, duration_minutes: value * UNIT_MINUTES[unit] };
+}
+
 function planFields(form: FormData) {
   const price = Math.round(Number(str(form, 'price')) * 100);
   const int = (k: string) => { const n = parseInt(str(form, k), 10); return Number.isFinite(n) && n > 0 ? n : null; };
   return {
     name: str(form, 'name'),
     price,
-    duration_label: str(form, 'duration_label'),
-    duration_minutes: int('duration_minutes'),
+    ...duration(int('duration_value'), str(form, 'duration_unit')),
     data_label: str(form, 'data_label') || null,
     speed_label: str(form, 'speed_label') || null,
     devices: int('devices') ?? 1,
@@ -67,7 +74,8 @@ export async function savePlan(form: FormData) {
   const lodge = str(form, 'lodge_id');
   const f = planFields(form);
   const fail = (m: string) => redirect('/admin/plans?e=' + encodeURIComponent(m));
-  if (!f.name || !f.duration_label) fail('Plan name and duration are required.');
+  if (!f.name) fail('Plan name is required.');
+  if (!f.duration_minutes) fail('Enter how long the plan lasts, for example 3 hours.');
   if (!(f.price > 0)) fail('Price must be more than zero.');
   if (f.devices > 10) fail('Devices must be 10 or fewer.');
   const vals = [f.name, f.price, f.duration_label, f.duration_minutes, f.data_label, f.speed_label, f.devices,

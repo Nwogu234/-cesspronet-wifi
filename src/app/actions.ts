@@ -34,9 +34,18 @@ export async function register(form: FormData) {
   if (password.length < 6 || password.length > 100) fail('Password must be at least 6 characters.');
   if (form.get('consent') !== 'on') fail('Please tick the box to agree to the privacy notice.');
   const hash = await bcrypt.hash(password, 10);
-  const row = await one<{ id: string }>(
-    `insert into customers (full_name, phone, email, password_hash, consent_at) values ($1,$2,$3,$4, now())
-     on conflict (phone) do nothing returning id`, [name, phone, email, hash]);
+  if (email && await one('select 1 from customers where lower(email) = $1', [email])) {
+    fail('That email address already has an account. Please log in instead.');
+  }
+  let row: { id: string } | null = null;
+  try {
+    row = await one<{ id: string }>(
+      `insert into customers (full_name, phone, email, password_hash, consent_at) values ($1,$2,$3,$4, now())
+       on conflict (phone) do nothing returning id`, [name, phone, email, hash]);
+  } catch (e) {
+    if ((e as { code?: string }).code === '23505') fail('That email address already has an account. Please log in instead.');
+    throw e;
+  }
   if (!row) fail('That phone number already has an account. Please log in instead.');
   await signInCustomer(row!.id);
   redirect(next);
@@ -44,9 +53,13 @@ export async function register(form: FormData) {
 
 export async function login(form: FormData) {
   const next = safeNext(str(form, 'next'));
-  const phone = normalisePhone(str(form, 'phone'));
+  const who = str(form, 'who');
   const password = String(form.get('password') ?? '');
-  const row = phone ? await one<{ id: string; password_hash: string }>('select id, password_hash from customers where phone = $1', [phone]) : null;
+  // Anything with an @ is an email address, everything else is treated as a phone number.
+  const phone = who.includes('@') ? null : normalisePhone(who);
+  const row = who.includes('@')
+    ? await one<{ id: string; password_hash: string }>('select id, password_hash from customers where lower(email) = lower($1)', [who])
+    : phone ? await one<{ id: string; password_hash: string }>('select id, password_hash from customers where phone = $1', [phone]) : null;
   // compare even when the account is missing, so the response time does not reveal which phones have accounts
   const ok = await bcrypt.compare(password, row?.password_hash ?? DUMMY_HASH);
   if (!row || !ok) redirect(`/login?e=1&next=${encodeURIComponent(next)}`);

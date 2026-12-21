@@ -5,13 +5,39 @@ type Plan = { id: string; lodge_id: string; lodge_name: string; name: string; pr
   data_label: string | null; speed_label: string | null; devices: number; router_profile_name: string; device_profile_name: string | null;
   low_stock_threshold: number; active: boolean; orders?: string };
 
+/** Work out the number and unit to show for an existing plan. */
+function splitDuration(p?: Plan): { value: number | ''; unit: string } {
+  if (!p) return { value: '', unit: 'day' };
+  const m = p.duration_minutes;
+  if (m) {
+    for (const [unit, size] of [['month', 43200], ['week', 10080], ['day', 1440], ['hour', 60]] as const) {
+      if (m % size === 0) return { value: m / size, unit };
+    }
+  }
+  const t = /(\d+)\s*(hour|hr|day|week|month)/i.exec(p.duration_label);
+  if (t) return { value: Number(t[1]), unit: t[2].toLowerCase() === 'hr' ? 'hour' : t[2].toLowerCase() };
+  return { value: '', unit: 'day' };
+}
+
 function Fields({ p }: { p?: Plan }) {
+  const d = splitDuration(p);
   return (
     <>
       <div className="row">
         <div><label>Plan name (as in uploads)</label><input name="name" required defaultValue={p?.name} placeholder="2days 4gb" /></div>
         <div><label>Price (naira)</label><input name="price" type="number" min="1" step="1" required defaultValue={p ? p.price_kobo / 100 : ''} /></div>
-        <div><label>Duration shown</label><input name="duration_label" required defaultValue={p?.duration_label} placeholder="2 days" /></div>
+        <div>
+          <label>How long it lasts</label>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input name="duration_value" type="number" min="1" step="1" required defaultValue={d.value} placeholder="3" style={{ flex: '1 1 70px' }} />
+            <select name="duration_unit" defaultValue={d.unit} style={{ flex: '2 1 110px' }}>
+              <option value="hour">Hours</option>
+              <option value="day">Days</option>
+              <option value="week">Weeks</option>
+              <option value="month">Months</option>
+            </select>
+          </div>
+        </div>
         <div><label>Data shown</label><input name="data_label" defaultValue={p?.data_label ?? ''} placeholder="4 GB" /></div>
       </div>
       <div className="row">

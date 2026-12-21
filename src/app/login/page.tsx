@@ -7,11 +7,11 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   return (
     <div className="card narrow">
       <h1>Welcome back.</h1>
-      {sp.e && <div className="note bad">Wrong phone number or password.</div>}
+      {sp.e && <div className="note bad">That phone number or email and password do not match. Please try again.</div>}
       <form action={login}>
         <input type="hidden" name="next" value={next} />
-        <label htmlFor="phone">Phone number</label>
-        <input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="08012345678" required />
+        <label htmlFor="who">Phone number or email</label>
+        <input id="who" name="who" type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required />
         <label htmlFor="password">Password</label>
         <input id="password" name="password" type="password" autoComplete="current-password" required />
         <p><button>Log in</button></p>
