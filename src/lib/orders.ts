@@ -6,14 +6,14 @@ import { paymentMode, startPayment, verifyPayment } from './paystack';
 
 export type OrderView = {
   id: string; reference: string; status: string; amount_kobo: number; created_at: Date; paid_at: Date | null;
-  customer_id: string; lodge_name: string; plan_name: string; duration_label: string; data_label: string | null;
+  customer_id: string; lodge_id: string; lodge_slug: string; lodge_name: string; plan_name: string; duration_label: string; data_label: string | null;
   speed_label: string | null; devices: number; code: string | null; code_password: string | null; code_state: string | null;
   hotspot_login_url: string | null; first_used_at: Date | null; time_left_seconds: string | null; data_left_bytes: string | null; last_synced_at: Date | null;
 };
 
 const ORDER_SELECT = `
   select o.id, o.reference, o.status, o.amount_kobo, o.created_at, o.paid_at, o.customer_id,
-         l.name as lodge_name, l.hotspot_login_url, p.name as plan_name, p.duration_label, p.data_label, p.speed_label, p.devices,
+         o.lodge_id, l.slug as lodge_slug, l.name as lodge_name, l.hotspot_login_url, p.name as plan_name, p.duration_label, p.data_label, p.speed_label, p.devices,
          case when o.status = 'fulfilled' then c.code end as code,
          case when o.status = 'fulfilled' then c.password end as code_password,
          case when o.status = 'fulfilled' then c.state::text end as code_state,

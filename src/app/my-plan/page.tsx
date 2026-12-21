@@ -2,6 +2,9 @@ import Link from 'next/link';
 import { requireCustomer } from '@/lib/auth';
 import { naira, when } from '@/lib/format';
 import { ordersForCustomer } from '@/lib/orders';
+import { vapidPublicKey } from '@/lib/push';
+import { Notices } from '../notices';
+import { PushOptIn } from '../push-optin';
 
 function left(seconds: string | null, bytes: string | null): string | null {
   const parts: string[] = [];
@@ -13,10 +16,14 @@ function left(seconds: string | null, bytes: string | null): string | null {
 export default async function MyPlan() {
   const customer = await requireCustomer('/my-plan');
   const orders = await ordersForCustomer(customer.id);
+  const key = vapidPublicKey();
+  const lodgeIds = [...new Set(orders.map((o) => o.lodge_id))];
   return (
     <>
       <h1>My plan</h1>
       <p className="muted">Hello {customer.full_name}. These are the WiFi codes you have bought.</p>
+      <Notices lodgeIds={lodgeIds} />
+      {key && <PushOptIn publicKey={key} lodge={orders[0]?.lodge_slug} />}
       {orders.length === 0 && <div className="card">You have not bought a plan yet. <Link href="/wifi">Buy a plan</Link></div>}
       {orders.map((o) => {
         const live = left(o.time_left_seconds, o.data_left_bytes);

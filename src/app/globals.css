@@ -167,3 +167,20 @@ textarea.plain { font-family:inherit; font-size:.96rem; min-height:96px; }
 .checks { display:flex; flex-wrap:wrap; gap:6px 18px; }
 .checks .check { margin:4px 0; }
 @media (max-width:700px) { .lead-grid { grid-template-columns:1fr; gap:4px; } }
+
+/* Notices (maintenance, outages, offers) and push alerts */
+.notices { display:grid; gap:10px; margin:14px 0; }
+.notice-banner { border-radius:var(--r-md); padding:16px 18px; background:#fff; box-shadow:inset 4px 0 0 var(--blue), 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.04); }
+.notice-banner p { margin:4px 0 0; color:var(--ink); white-space:pre-wrap; }
+.notice-banner .nb-kind { font-size:.68rem; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:var(--blue); margin-bottom:4px; }
+.notice-banner .nb-foot { display:flex; gap:16px; flex-wrap:wrap; margin-top:8px; font-size:.86rem; color:var(--muted); }
+.notice-banner.maintenance { background:#fff8ec; box-shadow:inset 4px 0 0 #f5a623, 0 1px 2px rgba(0,0,0,.04); }
+.notice-banner.maintenance .nb-kind { color:#a35d00; }
+.notice-banner.outage { background:#fff0f1; box-shadow:inset 4px 0 0 #e0263a, 0 1px 2px rgba(0,0,0,.04); }
+.notice-banner.outage .nb-kind { color:#b0001a; }
+.notice-banner.promo { color:#fff; background:linear-gradient(135deg, #000080 0%, #0a3fd6 60%, #0a84ff 100%); box-shadow:0 10px 30px rgba(0,41,140,.25); }
+.notice-banner.promo p, .notice-banner.promo .nb-foot { color:rgba(255,255,255,.85); }
+.notice-banner.promo .nb-kind { color:#9fd0ff; } .notice-banner.promo a { color:#fff; font-weight:600; }
+.pushbox-head { display:flex; gap:14px; align-items:flex-start; margin-bottom:12px; }
+.pushbox .bell { font-size:1.5rem; line-height:1; }
+.pushbox.compact { padding:18px; }

@@ -1,0 +1,104 @@
+'use client';
+import { useEffect, useState } from 'react';
+
+type State = 'loading' | 'unsupported' | 'ios-install' | 'blocked' | 'off' | 'on' | 'working';
+
+function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
+  const pad = '='.repeat((4 - (base64url.length % 4)) % 4);
+  const raw = atob((base64url + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  const out = new Uint8Array(new ArrayBuffer(raw.length));
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+async function save(sub: PushSubscription, wantsPromos: boolean, lodge?: string) {
+  const res = await fetch('/api/push/subscribe', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subscription: sub.toJSON(), wantsPromos, lodge }),
+  });
+  if (!res.ok) throw new Error('save failed');
+}
+
+/** "Get alerts on this phone": plan ending reminders, maintenance notices and (if ticked) offers. */
+export function PushOptIn({ publicKey, lodge, compact }: { publicKey: string; lodge?: string; compact?: boolean }) {
+  const [state, setState] = useState<State>('loading');
+  const [promos, setPromos] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    (async () => {
+      const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        setState(ios && !standalone ? 'ios-install' : 'unsupported');
+        return;
+      }
+      if (Notification.permission === 'denied') { setState('blocked'); return; }
+      try {
+        const reg = await navigator.serviceWorker.register('/sw.js');
+        const sub = await reg.pushManager.getSubscription();
+        setPromos(localStorage.getItem('cw_promos') !== 'no');
+        if (sub) await save(sub, localStorage.getItem('cw_promos') !== 'no', lodge).catch(() => {});
+        setState(sub ? 'on' : 'off');
+      } catch { setState('unsupported'); }
+    })();
+  }, [lodge]);
+
+  async function turnOn() {
+    setError(''); setState('working');
+    try {
+      if ((await Notification.requestPermission()) !== 'granted') { setState(Notification.permission === 'denied' ? 'blocked' : 'off'); return; }
+      const reg = await navigator.serviceWorker.ready;
+      const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
+      await save(sub, promos, lodge);
+      setState('on');
+    } catch {
+      setError('Could not turn on alerts. If you are not online yet, connect to the WiFi or mobile data first, then try again from My plan.');
+      setState('off');
+    }
+  }
+
+  async function turnOff() {
+    setState('working');
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (sub) {
+      await fetch('/api/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {});
+      await sub.unsubscribe().catch(() => {});
+    }
+    setState('off');
+  }
+
+  async function togglePromos(v: boolean) {
+    setPromos(v); localStorage.setItem('cw_promos', v ? 'yes' : 'no');
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (sub) await save(sub, v, lodge).catch(() => {});
+  }
+
+  if (state === 'loading' || state === 'unsupported') return null;
+  return (
+    <div className={`card pushbox${compact ? ' compact' : ''}`}>
+      <div className="pushbox-head">
+        <span className="bell" aria-hidden>🔔</span>
+        <div>
+          <strong>{state === 'on' ? 'Alerts are on for this phone' : 'Get alerts on this phone'}</strong>
+          <div className="muted">We tell you before your plan runs out, when it ends, and when the WiFi has maintenance.</div>
+        </div>
+      </div>
+      {state === 'ios-install' && (
+        <div className="note">On iPhone: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>. Open Cesspro WiFi from your home screen and turn alerts on there.</div>
+      )}
+      {state === 'blocked' && <div className="note warn">Alerts are blocked for this site. Allow notifications for this site in your browser settings, then reload.</div>}
+      {(state === 'off' || state === 'on' || state === 'working') && (
+        <>
+          <label className="check"><input type="checkbox" checked={promos} onChange={(e) => togglePromos(e.target.checked)} />Also send me offers and buy-again reminders</label>
+          <p style={{ margin: '12px 0 0' }}>
+            {state === 'on'
+              ? <button className="alt sm" onClick={turnOff}>Turn off alerts</button>
+              : <button onClick={turnOn} disabled={state === 'working'}>{state === 'working' ? 'Turning on…' : 'Turn on alerts'}</button>}
+          </p>
+        </>
+      )}
+      {error && <div className="note bad">{error}</div>}
+    </div>
+  );
+}

@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { requireCustomer } from '@/lib/auth';
 import { naira, when } from '@/lib/format';
 import { settle } from '@/lib/orders';
+import { vapidPublicKey } from '@/lib/push';
+import { PushOptIn } from '../../push-optin';
 
 export default async function Callback({ searchParams }: { searchParams: Promise<{ reference?: string; trxref?: string }> }) {
   const sp = await searchParams;
@@ -13,7 +15,9 @@ export default async function Callback({ searchParams }: { searchParams: Promise
   if (!order || order.customer_id !== customer.id) notFound();
 
   if (order.status === 'fulfilled' && order.code) {
+    const key = vapidPublicKey();
     return (
+      <>
       <div className="card">
         <p className="eyebrow">Payment received</p>
         <h1>Here is your WiFi code.</h1>
@@ -37,6 +41,8 @@ export default async function Callback({ searchParams }: { searchParams: Promise
         </tbody></table>
         <p className="muted">This code only works at {order.lodge_name}. You can find it again any time under <Link href="/my-plan">My plan</Link>.</p>
       </div>
+      {key && <PushOptIn publicKey={key} lodge={order.lodge_slug} compact />}
+      </>
     );
   }
   if (order.status === 'refund_needed' || order.status === 'refunded') {

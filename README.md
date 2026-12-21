@@ -89,6 +89,16 @@ In the router's hotspot `login.html`, add:
 
 `/admin/lodges` (owner only) adds, edits, switches off and deletes lodges. One lodge is one router. A lodge with sales can only be switched off, so sales history is kept. Setting a lodge's **router login page address** (for example `http://10.5.50.1/login`) turns on two buttons for guests: "I already have a code" on the plans page and "Connect now" on the receipt, which opens the router login with the code filled in. Run `db/migrations/0002_lodge_login_url.sql` after `0001`.
 
+### Notices, phone alerts and plan reminders
+
+`/admin/notices` posts maintenance, outage, offer and news notices for one lodge or all. A notice shows as a banner on `/wifi`, the lodge page and My plan between its start and end times, and can be sent as a web push notification now or at a set time. Customers turn alerts on from the receipt or My plan (iPhone: after Add to Home Screen). The site then sends plan reminders by itself: ending soon, ended, and buy-again at 2, 7 and 14 days (buy-again only to people who accepted offers). A plan counts from purchase until router sync (Plan A) reports real usage.
+
+Setup:
+
+1. `npx web-push generate-vapid-keys`, then set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` in Vercel. Keep the keys forever.
+2. Set `CRON_SECRET` in Vercel. Vercel Cron calls `/api/cron/notify` once a day (all the Hobby plan allows).
+3. For reminders on time, add `SITE_URL` and the same `CRON_SECRET` as GitHub Actions secrets. `.github/workflows/notify.yml` then calls it every 15 minutes.
+
 ### Branding
 
 `public/logo.png` shows in the top bar, `public/logo-white.png` on the dark banner, and `src/app/icon.png` is the browser icon.
