@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { SignJWT, jwtVerify } from 'jose';
 import { one } from './db';
+import { siteUrl } from './paystack';
 
 const CUSTOMER_COOKIE = 'cw_customer';
 const ADMIN_COOKIE = 'cw_admin';
@@ -24,7 +25,7 @@ async function setCookie(name: string, sub: string, aud: string, days: number) {
   (await cookies()).set(name, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: (process.env.SITE_URL ?? '').startsWith('https://'),
+    secure: siteUrl().startsWith('https://'),
     path: '/',
     maxAge: days * 86400,
   });

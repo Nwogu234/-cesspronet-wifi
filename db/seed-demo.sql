@@ -1,6 +1,11 @@
 -- DEMO DATA ONLY. Made-up plans, prices and codes so the site can be tried in test mode.
 -- Never run this on the live database.
-\i db/seed-lodges.sql
+insert into lodges (name, slug, router_identity) values
+  ('BGL', 'bgl', 'BGL ROUTER'),
+  ('Lospino A', 'lospino-a', 'Lospino A'),
+  ('Lospino B', 'lospino-b', 'Lospino B'),
+  ('Pink Lodge', 'pink-lodge', 'PINK LODGE ROUTER')
+on conflict do nothing;
 insert into plans (lodge_id, name, price_kobo, duration_label, data_label, devices, router_profile_name, device_profile_name, low_stock_threshold)
 select l.id, v.name, v.price, v.dur, v.data, 1, v.name, '1device', 2
 from lodges l join (values

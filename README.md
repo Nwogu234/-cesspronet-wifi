@@ -51,9 +51,9 @@ node tests/e2e.mjs                                           # needs the site on
 
 ## Go live checklist
 
-1. **Database:** create a Supabase project, run `db/migrations/0001_init.sql`, `db/migrations/0002_lodge_login_url.sql`, then `db/seed-lodges.sql` in the SQL editor.
-2. **Hosting:** import this repo into Vercel. Add the variables from `.env.example` under Settings > Environment Variables. `DATABASE_SSL=require`, and use Supabase's pooler connection string.
-3. **Admins:** run `scripts/create-admin.mjs` once for the owner and once for Paschal.
+1. **Database:** create a Neon (or any Postgres) database and set `DATABASE_URL`. Every build runs `scripts/migrate.mjs`, which applies new files in `db/migrations/` once each. For the live database, also run `db/seed-lodges.sql` once and leave `SEED_DEMO` unset.
+2. **Hosting:** import this repo into Vercel. Add the variables from `.env.example` under Settings > Environment Variables. `DATABASE_SSL=require`, and use the pooled connection string.
+3. **Admins:** set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` for the first deploy to create the owner, or run `scripts/create-admin.mjs`. Run it again for Paschal.
 4. **Plans:** in `/admin/plans`, add each lodge's real plans and prices. The plan name must match the name used in uploads.
 5. **Codes:** upload a batch in `/admin/upload`.
 6. **Paystack:** set `PAYMENT_MODE=paystack` and the **test** secret key first. In the Paystack dashboard set the webhook URL to `https://YOUR-DOMAIN/api/paystack/webhook`. Do a test purchase. Then switch to the live key.
