@@ -91,13 +91,14 @@ In the router's hotspot `login.html`, add:
 
 ### Notices, phone alerts and plan reminders
 
-`/admin/notices` posts maintenance, outage, offer and news notices for one lodge or all. A notice shows as a banner on `/wifi`, the lodge page and My plan between its start and end times, and can be sent as a web push notification now or at a set time. Customers turn alerts on from the receipt or My plan (iPhone: after Add to Home Screen). The site then sends plan reminders by itself: ending soon, ended, and buy-again at 2, 7 and 14 days (buy-again only to people who accepted offers). A plan counts from purchase until router sync (Plan A) reports real usage.
+`/admin/notices` posts maintenance, outage, offer and news notices for one lodge or all. A notice shows as a banner on `/wifi`, the lodge page and My plan between its start and end times, and can be sent as a web push notification and/or email (Resend) now or at a set time. Customers turn alerts on from the receipt or My plan (iPhone: after Add to Home Screen). The site sends plan reminders by itself, by push and by email to customers with an email address (each email has a one-click unsubscribe; customers can also change this on My plan): ending soon, ended, and buy-again at 2, 7 and 14 days (buy-again only to people who accepted offers). A plan counts from purchase until router sync (Plan A) reports real usage.
 
 Setup:
 
 1. `npx web-push generate-vapid-keys`, then set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` in Vercel. Keep the keys forever.
-2. Set `CRON_SECRET` in Vercel. Vercel Cron calls `/api/cron/notify` once a day (all the Hobby plan allows).
-3. For reminders on time, add `SITE_URL` and the same `CRON_SECRET` as GitHub Actions secrets. `.github/workflows/notify.yml` then calls it every 15 minutes.
+2. For email: `RESEND_API_KEY` and `EMAIL_FROM` (an address on a domain verified in Resend).
+3. Set `CRON_SECRET` in Vercel. Vercel Cron calls `/api/cron/notify` once a day (all the Hobby plan allows).
+4. For reminders on time, add `SITE_URL` and the same `CRON_SECRET` as GitHub Actions secrets. `.github/workflows/notify.yml` then calls it every 15 minutes.
 
 ### Branding
 

@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { one, q } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import { str } from '@/lib/format';
-import { NOTICE_KINDS, sendNoticePush } from '@/lib/push';
+import { NOTICE_KINDS, sendNotice } from '@/lib/push';
 
 const UUID = /^[0-9a-f-]{36}$/;
 const back = (m: string, ok = false) => redirect('/admin/notices?' + (ok ? 'ok=' : 'e=') + encodeURIComponent(m));
@@ -40,16 +40,24 @@ export async function createNotice(form: FormData) {
     pushAt = lagosTime(str(form, 'push_at'));
     if (!pushAt) back('Choose when to send the notification.');
   }
+  const sendPush = form.get('send_push') === 'on';
+  const sendEmail = form.get('send_email') === 'on';
+  if (pushAt && !sendPush && !sendEmail) back('Tick phones, email or both, so the message has somewhere to go.');
   if (!showOnSite && !pushAt) back('Tick "Show on the WiFi site" or choose to send a notification, otherwise nobody sees it.');
   if (!link) link = '';
   const row = await one<{ id: string }>(
-    `insert into notices (kind, lodge_id, title, body, link_url, show_on_site, starts_at, ends_at, push_at, created_by)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
-    [kind, lodge, title, body, link || null, showOnSite, starts, ends, pushAt, admin.id]);
+    `insert into notices (kind, lodge_id, title, body, link_url, show_on_site, starts_at, ends_at, push_at, send_push, send_email, created_by)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
+    [kind, lodge, title, body, link || null, showOnSite, starts, ends, pushAt, sendPush, sendEmail, admin.id]);
   let msg = 'Saved.';
   if (push === 'now') {
-    const r = await sendNoticePush(row!.id);
-    msg = r ? `Saved and sent to ${r.sent} phone${r.sent === 1 ? '' : 's'}${r.failed ? ` (${r.failed} could not be reached)` : ''}.` : 'Saved.';
+    const r = await sendNotice(row!.id);
+    if (r) {
+      const parts: string[] = [];
+      if (sendPush) parts.push(`${r.push.sent} phone${r.push.sent === 1 ? '' : 's'}${r.push.failed ? ` (${r.push.failed} could not be reached)` : ''}`);
+      if (sendEmail) parts.push(`${r.email.sent} email${r.email.sent === 1 ? '' : 's'}${r.email.failed ? ` (${r.email.failed} failed)` : ''}`);
+      msg = `Saved and sent to ${parts.join(' and ')}.`;
+    }
   } else if (pushAt) msg = 'Saved. The notification will go out at the time you chose.';
   revalidatePath('/admin/notices');
   back(msg, true);

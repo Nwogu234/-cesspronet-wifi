@@ -1,11 +1,12 @@
 import { q } from '@/lib/db';
 import { when } from '@/lib/format';
+import { emailConfigured } from '@/lib/email';
 import { NOTICE_KINDS, REMINDER_STAGES, pushConfigured, settingOn } from '@/lib/push';
 import { createNotice, deleteNotice, endNotice, setReminders } from '../../notices-actions';
 
 type Notice = {
   id: string; kind: string; title: string; body: string; link_url: string | null; show_on_site: boolean; starts_at: Date; ends_at: Date | null;
-  push_at: Date | null; push_sent_at: Date | null; push_sent: number; push_failed: number; ended_at: Date | null; lodge_name: string | null; created_by_name: string | null;
+  push_at: Date | null; push_sent_at: Date | null; push_sent: number; push_failed: number; send_push: boolean; send_email: boolean; email_sent: number; email_failed: number; ended_at: Date | null; lodge_name: string | null; created_by_name: string | null;
 };
 
 const KIND_LABEL = Object.fromEntries(NOTICE_KINDS.map((k) => [k.value, k.label]));
@@ -35,12 +36,15 @@ export default async function Notices({ searchParams }: { searchParams: Promise<
       order by (n.ended_at is null and (n.ends_at is null or n.ends_at > now())) desc, n.created_at desc limit 100`);
   const subs = (await q<{ total: string; promos: string; customers: string }>(
     `select count(*) total, count(*) filter (where wants_promos) promos, count(distinct customer_id) customers from push_subscriptions`))[0];
-  const reminders = await q<{ stage: string; n: string; sent: string }>(
-    `select stage, count(*) n, coalesce(sum(sent), 0) sent from plan_reminders where sent_at > now() - interval '30 days' group by stage`);
+  const reminders = await q<{ stage: string; n: string; sent: string; emailed: string }>(
+    `select stage, count(*) n, coalesce(sum(sent), 0) sent, coalesce(sum(emailed), 0) emailed from plan_reminders where sent_at > now() - interval '30 days' group by stage`);
   const remindersBy = Object.fromEntries(reminders.map((r) => [r.stage, r]));
   const planOn = await settingOn('plan_reminders');
   const againOn = await settingOn('comeback_reminders');
   const configured = pushConfigured();
+  const mailOn = emailConfigured();
+  const emailers = (await q<{ n: string; promos: string }>(
+    `select count(*) filter (where email_alerts) n, count(*) filter (where email_alerts and email_promos) promos from customers where email is not null`))[0];
   const cronSet = Boolean(process.env.CRON_SECRET);
   const live = notices.filter((n) => !n.ended_at && !(n.ends_at && new Date(n.ends_at).getTime() <= Date.now()));
   const past = notices.filter((n) => !live.includes(n));
@@ -52,10 +56,12 @@ export default async function Notices({ searchParams }: { searchParams: Promise<
       {sp.e && <div className="note bad">{sp.e}</div>}
       {sp.ok && <div className="note ok">{sp.ok}</div>}
       {!configured && <div className="note warn">Phone notifications are not switched on yet. Banners on the site work now. To send notifications, add VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in Vercel (see the team guide).</div>}
-      {configured && !cronSet && <div className="note warn">Scheduled notifications and plan reminders need CRON_SECRET set in Vercel. &quot;Send now&quot; works without it.</div>}
+      {!mailOn && <div className="note warn">Emails are not switched on yet. Add RESEND_API_KEY and EMAIL_FROM in Vercel (see the team guide).</div>}
+      {(configured || mailOn) && !cronSet && <div className="note warn">Scheduled notifications and plan reminders need CRON_SECRET set in Vercel. &quot;Send now&quot; works without it.</div>}
 
       <div className="grid">
         <div className="card stat"><div className="muted">Phones with alerts on</div><div className="price">{Number(subs.total)}</div><div className="muted">{Number(subs.customers)} customer accounts · {Number(subs.promos)} accept offers</div></div>
+        <div className="card stat"><div className="muted">Customers with email</div><div className="price">{Number(emailers.n)}</div><div className="muted">{Number(emailers.promos)} accept offers</div></div>
         <div className="card stat"><div className="muted">Showing on the site now</div><div className="price">{live.filter((n) => n.show_on_site && new Date(n.starts_at).getTime() <= Date.now()).length}</div><div className="muted">notices</div></div>
       </div>
 
@@ -79,14 +85,18 @@ export default async function Notices({ searchParams }: { searchParams: Promise<
         </fieldset>
         <fieldset className="card" style={{ margin: '14px 0', boxShadow: 'inset 0 0 0 1px var(--line)' }}>
           <div className="checks">
-            <label className="check"><input type="radio" name="push" value="none" defaultChecked style={{ width: 18, height: 18, margin: '0 10px 0 0', verticalAlign: -3 }} />No phone notification</label>
-            <label className="check"><input type="radio" name="push" value="now" style={{ width: 18, height: 18, margin: '0 10px 0 0', verticalAlign: -3 }} />Send a notification now</label>
+            <label className="check"><input type="radio" name="push" value="none" defaultChecked style={{ width: 18, height: 18, margin: '0 10px 0 0', verticalAlign: -3 }} />Don&apos;t send a message</label>
+            <label className="check"><input type="radio" name="push" value="now" style={{ width: 18, height: 18, margin: '0 10px 0 0', verticalAlign: -3 }} />Send now</label>
             <label className="check"><input type="radio" name="push" value="later" style={{ width: 18, height: 18, margin: '0 10px 0 0', verticalAlign: -3 }} />Send at</label>
+          </div>
+          <div className="checks" style={{ marginTop: 10 }}>
+            <label className="check"><input type="checkbox" name="send_push" defaultChecked />To phones with alerts on</label>
+            <label className="check"><input type="checkbox" name="send_email" defaultChecked />By email</label>
           </div>
           <div className="row" style={{ marginTop: 10 }}>
             <div><label>Send time (Nigeria time, if &quot;Send at&quot;)</label><input type="datetime-local" name="push_at" defaultValue={lagosNow(60)} /></div>
           </div>
-          <p className="muted" style={{ marginBottom: 0 }}>A lodge notice goes to phones that turned alerts on at that lodge or bought a plan there in the last 90 days. Offers go only to people who accepted offers.</p>
+          <p className="muted" style={{ marginBottom: 0 }}>A lodge notice goes to phones that turned alerts on at that lodge or bought a plan there in the last 90 days. Emails go to customers who bought there (or anywhere, for all lodges) in the last 120 days. Offers go only to people who accepted offers. Every email has an unsubscribe link.</p>
         </fieldset>
         <button>Save notice</button>
       </form>
@@ -97,11 +107,11 @@ export default async function Notices({ searchParams }: { searchParams: Promise<
 
       <h2>Plan reminders</h2>
       <form action={setReminders} className="card">
-        <p className="muted" style={{ marginTop: 0 }}>Sent by themselves to customers who turned alerts on. A plan&apos;s time counts from when it was bought, until the routers report real usage. Buying a new plan at the same lodge stops the reminders for the old one.</p>
+        <p className="muted" style={{ marginTop: 0 }}>Sent by themselves to customers who turned alerts on, and by email to customers who gave an email address. A plan&apos;s time counts from when it was bought, until the routers report real usage. Buying a new plan at the same lodge stops the reminders for the old one.</p>
         <label className="check"><input type="checkbox" name="plan_reminders" defaultChecked={planOn} />Plan ending soon, and plan has ended</label><br />
         <label className="check"><input type="checkbox" name="comeback_reminders" defaultChecked={againOn} />Buy-again reminders 2 days, 1 week and 2 weeks after a plan ends (only to people who accepted offers)</label>
         <table style={{ marginTop: 14 }}><thead><tr><th>Reminder</th><th>Last 30 days</th></tr></thead><tbody>
-          {REMINDER_STAGES.map((s) => <tr key={s.stage}><td>{s.label}</td><td>{Number(remindersBy[s.stage]?.sent ?? 0)} sent</td></tr>)}
+          {REMINDER_STAGES.map((s) => <tr key={s.stage}><td>{s.label}</td><td>{Number(remindersBy[s.stage]?.sent ?? 0)} to phones · {Number(remindersBy[s.stage]?.emailed ?? 0)} emails</td></tr>)}
         </tbody></table>
         <p style={{ marginBottom: 0 }}><button className="sm">Save reminder settings</button></p>
       </form>
@@ -123,7 +133,9 @@ function NoticeCard({ n }: { n: Notice }) {
       {n.body && <p className="lead-msg">{n.body}</p>}
       <table><tbody>
         <tr><th>Banner</th><td>{n.show_on_site ? `${when(n.starts_at)} to ${n.ends_at ? when(n.ends_at) : 'when ended'}` : 'Not shown on the site'}</td></tr>
-        <tr><th>Notification</th><td>{!n.push_at ? 'None' : n.push_sent_at ? `Sent ${when(n.push_sent_at)} to ${n.push_sent} phone${n.push_sent === 1 ? '' : 's'}${n.push_failed ? `, ${n.push_failed} failed` : ''}` : `Will send ${when(n.push_at)}`}</td></tr>
+        <tr><th>Message</th><td>{!n.push_at ? 'None' : n.push_sent_at
+          ? `Sent ${when(n.push_sent_at)}: ${[n.send_push && `${n.push_sent} phone${n.push_sent === 1 ? '' : 's'}${n.push_failed ? ` (${n.push_failed} failed)` : ''}`, n.send_email && `${n.email_sent} email${n.email_sent === 1 ? '' : 's'}${n.email_failed ? ` (${n.email_failed} failed)` : ''}`].filter(Boolean).join(', ')}`
+          : `Will send ${when(n.push_at)} ${[n.send_push && 'to phones', n.send_email && 'by email'].filter(Boolean).join(' and ')}`}</td></tr>
         {n.link_url && <tr><th>Link</th><td>{n.link_url}</td></tr>}
         <tr><th>Added</th><td>{n.created_by_name ?? ''}</td></tr>
       </tbody></table>

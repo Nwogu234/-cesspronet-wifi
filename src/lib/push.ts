@@ -2,6 +2,7 @@ import 'server-only';
 import { sendNotification, WebPushError } from 'web-push';
 import { one, q } from './db';
 import { siteUrl } from './paystack';
+import { emailConfigured, sendAlertEmails, type AlertEmail } from './email';
 
 export type NoticeKind = 'maintenance' | 'outage' | 'promo' | 'info';
 export const NOTICE_KINDS: { value: NoticeKind; label: string }[] = [
@@ -78,22 +79,49 @@ export async function audienceSize(kind: string, lodgeId: string | null): Promis
   return (await audience({ kind, lodge_id: lodgeId })).length;
 }
 
-type NoticeRow = { id: string; kind: NoticeKind; lodge_id: string | null; title: string; body: string; link_url: string | null; slug: string | null; lodge_name: string | null };
+type NoticeRow = {
+  id: string; kind: NoticeKind; lodge_id: string | null; title: string; body: string; link_url: string | null;
+  send_push: boolean; send_email: boolean; slug: string | null; lodge_name: string | null;
+};
+type EmailTo = { id: string; email: string };
 
-/** Sends a notice's push if it is due and not sent yet. Safe to call twice: only one call claims it. */
-export async function sendNoticePush(id: string): Promise<{ sent: number; failed: number } | null> {
+/** Customers to email about a notice: those who bought a plan (at that lodge, for a lodge notice) in the last 120 days. */
+async function emailAudience(n: { kind: string; lodge_id: string | null }): Promise<EmailTo[]> {
+  return q<EmailTo>(
+    `select c.id, c.email from customers c
+      where c.email is not null and c.email_alerts and ($2 <> 'promo' or c.email_promos)
+        and exists (select 1 from orders o where o.customer_id = c.id and o.status = 'fulfilled'
+                      and o.created_at > now() - interval '120 days' and ($1::uuid is null or o.lodge_id = $1))`, [n.lodge_id, n.kind]);
+}
+
+export async function emailAudienceSize(kind: string, lodgeId: string | null): Promise<number> {
+  return (await emailAudience({ kind, lodge_id: lodgeId })).length;
+}
+
+export type SendResult = { push: { sent: number; failed: number }; email: { sent: number; failed: number } };
+
+/** Sends a notice to phones and/or by email if it is due and not sent yet. Safe to call twice: only one call claims it. */
+export async function sendNotice(id: string): Promise<SendResult | null> {
   const n = await one<NoticeRow>(
     `with c as (update notices set push_sent_at = now()
                  where id = $1 and push_at is not null and push_at <= now() and push_sent_at is null and ended_at is null
              returning *)
-     select c.id, c.kind, c.lodge_id, c.title, c.body, c.link_url, l.slug, l.name lodge_name from c left join lodges l on l.id = c.lodge_id`, [id]);
+     select c.id, c.kind, c.lodge_id, c.title, c.body, c.link_url, c.send_push, c.send_email, l.slug, l.name lodge_name
+       from c left join lodges l on l.id = c.lodge_id`, [id]);
   if (!n) return null;
   const title = n.lodge_name && !n.title.toLowerCase().includes(n.lodge_name.toLowerCase()) ? `${n.lodge_name}: ${n.title}` : n.title;
-  const r = await sendToSubs(await audience(n), {
-    title, body: n.body, url: n.link_url ?? (n.slug ? `/l/${n.slug}` : '/wifi'), tag: `notice-${n.id}`,
-  });
-  await q('update notices set push_sent = $2, push_failed = $3 where id = $1', [n.id, r.sent, r.failed]);
-  return r;
+  const url = n.link_url ?? (n.slug ? `/l/${n.slug}` : '/wifi');
+  const push = n.send_push ? await sendToSubs(await audience(n), { title, body: n.body, url, tag: `notice-${n.id}` }) : { sent: 0, failed: 0 };
+  const email = n.send_email && emailConfigured()
+    ? await sendAlertEmails((await emailAudience(n)).map((c) => ({
+        to: c.email, customerId: c.id, subject: title, heading: n.title, body: n.body || title,
+        button: n.kind === 'promo' ? 'See the offer' : 'Open Cesspro WiFi', path: url, promo: n.kind === 'promo',
+      })))
+    : { sent: 0, failed: 0 };
+  await q(`update notices set push_sent = $2, push_failed = $3, email_sent = $4, email_failed = $5,
+                              email_sent_at = case when $6 then now() end where id = $1`,
+    [n.id, push.sent, push.failed, email.sent, email.failed, n.send_email && emailConfigured()]);
+  return { push, email };
 }
 
 type Setting = 'plan_reminders' | 'comeback_reminders';
@@ -129,42 +157,59 @@ function reminderText(stage: string, d: { plan_name: string; lodge_name: string;
  * sync (Plan A) runs; until then it counts from the time of purchase.
  * Only the customer's latest plan at a lodge counts: buying again stops the reminders for the old one.
  */
-export async function sendPlanReminders(): Promise<{ orders: number; sent: number; failed: number }> {
-  const none = { orders: 0, sent: 0, failed: 0 };
-  if (!pushConfigured()) return none;
+export async function sendPlanReminders(): Promise<{ orders: number; sent: number; failed: number; emailed: number }> {
+  const none = { orders: 0, sent: 0, failed: 0, emailed: 0 };
+  if (!pushConfigured() && !emailConfigured()) return none;
   const on = { plan_reminders: await settingOn('plan_reminders'), comeback_reminders: await settingOn('comeback_reminders') };
   const stages = REMINDER_STAGES.filter((s) => on[s.setting]);
   if (!stages.length) return none;
-  const due = await q<{ order_id: string; customer_id: string; plan_name: string; lodge_name: string; slug: string; ends_at: Date; stage: string; promo: boolean }>(
+  const due = await q<{ order_id: string; customer_id: string; email: string | null; email_alerts: boolean; email_promos: boolean; plan_name: string; lodge_name: string; slug: string; ends_at: Date; stage: string; promo: boolean }>(
     `with st(stage, from_min, to_min, promo) as (select * from jsonb_to_recordset($1::jsonb) as t(stage text, "from" int, "to" int, promo boolean)),
      x as (
-       select o.id order_id, o.customer_id, o.lodge_id, o.fulfilled_at, p.name plan_name, l.name lodge_name, l.slug,
+       select o.id order_id, o.customer_id, cu.email, cu.email_alerts, cu.email_promos, o.lodge_id, o.fulfilled_at, p.name plan_name, l.name lodge_name, l.slug,
               coalesce(case when c.last_synced_at is not null and c.time_left_seconds is not null
                             then c.last_synced_at + make_interval(secs => c.time_left_seconds) end,
                        coalesce(c.first_used_at, o.fulfilled_at) + make_interval(mins => p.duration_minutes)) ends_at,
               case when p.duration_minutes <= 360 then 45 when p.duration_minutes <= 2880 then 180 else 1440 end lead_min
          from orders o join plans p on p.id = o.plan_id join lodges l on l.id = o.lodge_id join codes c on c.id = o.code_id
+         join customers cu on cu.id = o.customer_id
         where o.status = 'fulfilled' and p.duration_minutes is not null and o.fulfilled_at > now() - interval '120 days'
           and c.state in ('sold', 'delivered')
-          and exists (select 1 from push_subscriptions s where s.customer_id = o.customer_id)
+          and (exists (select 1 from push_subscriptions s where s.customer_id = o.customer_id)
+               or ($2 and cu.email is not null and cu.email_alerts))
           and not exists (select 1 from orders o2 where o2.customer_id = o.customer_id and o2.lodge_id = o.lodge_id
                             and o2.status = 'fulfilled' and o2.fulfilled_at > o.fulfilled_at))
-     select x.order_id, x.customer_id, x.plan_name, x.lodge_name, x.slug, x.ends_at, st.stage, st.promo
+     select x.order_id, x.customer_id, x.email, x.email_alerts, x.email_promos, x.plan_name, x.lodge_name, x.slug, x.ends_at, st.stage, st.promo
        from x join st on now() >= x.ends_at + make_interval(mins => coalesce(st.from_min, -x.lead_min))
                      and now() <  x.ends_at + make_interval(mins => st.to_min)
       where not exists (select 1 from plan_reminders r where r.order_id = x.order_id and r.stage = st.stage)
-      limit 500`, [JSON.stringify(stages)]);
-  let sent = 0, failed = 0, orders = 0;
+      limit 500`, [JSON.stringify(stages), emailConfigured()]);
+  let sent = 0, failed = 0, orders = 0, emailed = 0;
+  const mails: AlertEmail[] = [];
+  const mailed: [string, string][] = [];
   for (const d of due) {
     const claimed = await one('insert into plan_reminders (order_id, stage, due_at) values ($1, $2, $3) on conflict do nothing returning order_id', [d.order_id, d.stage, d.ends_at]);
     if (!claimed) continue;
     orders++;
     const subs = await q<Sub>(`select id, endpoint, p256dh, auth from push_subscriptions where customer_id = $1 and (not $2 or wants_promos)`, [d.customer_id, d.promo]);
-    const r = await sendToSubs(subs, { ...reminderText(d.stage, d), url: `/l/${d.slug}`, tag: `plan-${d.order_id}` });
+    const text = reminderText(d.stage, d);
+    const r = await sendToSubs(subs, { ...text, url: `/l/${d.slug}`, tag: `plan-${d.order_id}` });
+    if (d.email && d.email_alerts && (!d.promo || d.email_promos) && emailConfigured()) {
+      mails.push({ to: d.email, customerId: d.customer_id, subject: text.title, heading: text.title, body: text.body,
+        button: d.stage === 'ending' ? 'Top up now' : 'Buy a plan', path: `/l/${d.slug}`, promo: d.promo });
+      mailed.push([d.order_id, d.stage]);
+    }
     await q('update plan_reminders set sent = $3, failed = $4 where order_id = $1 and stage = $2', [d.order_id, d.stage, r.sent, r.failed]);
     sent += r.sent; failed += r.failed;
   }
-  return { orders, sent, failed };
+  // One batch call for all the emails (Resend allows only a few requests a second).
+  const e = await sendAlertEmails(mails);
+  if (e.sent === mails.length && mails.length) {
+    await q(`update plan_reminders r set emailed = 1 from jsonb_to_recordset($1::jsonb) as m(o uuid, s text) where r.order_id = m.o and r.stage = m.s`,
+      [JSON.stringify(mailed.map(([o, st]) => ({ o, s: st })))]);
+    emailed = e.sent;
+  }
+  return { orders, sent, failed, emailed };
 }
 
 /** Everything that is due: scheduled notice pushes, then plan reminders. Called by the cron route. */
@@ -172,7 +217,7 @@ export async function runDueNotifications() {
   const notices = await q<{ id: string }>(
     'select id from notices where push_at is not null and push_at <= now() and push_sent_at is null and ended_at is null order by push_at limit 20');
   let noticePushes = 0;
-  for (const n of notices) if (await sendNoticePush(n.id)) noticePushes++;
+  for (const n of notices) if (await sendNotice(n.id)) noticePushes++;
   const reminders = await sendPlanReminders();
   return { noticePushes, reminders };
 }

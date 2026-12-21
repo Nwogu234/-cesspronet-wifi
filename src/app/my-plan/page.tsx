@@ -5,6 +5,8 @@ import { ordersForCustomer } from '@/lib/orders';
 import { vapidPublicKey } from '@/lib/push';
 import { Notices } from '../notices';
 import { PushOptIn } from '../push-optin';
+import { one } from '@/lib/db';
+import { saveEmailPrefs } from './actions';
 
 function left(seconds: string | null, bytes: string | null): string | null {
   const parts: string[] = [];
@@ -13,11 +15,13 @@ function left(seconds: string | null, bytes: string | null): string | null {
   return parts.length ? parts.join(' · ') + ' left' : null;
 }
 
-export default async function MyPlan() {
+export default async function MyPlan({ searchParams }: { searchParams: Promise<{ emailsaved?: string }> }) {
+  const sp = await searchParams;
   const customer = await requireCustomer('/my-plan');
   const orders = await ordersForCustomer(customer.id);
   const key = vapidPublicKey();
   const lodgeIds = [...new Set(orders.map((o) => o.lodge_id))];
+  const prefs = customer.email ? await one<{ email_alerts: boolean; email_promos: boolean }>('select email_alerts, email_promos from customers where id = $1', [customer.id]) : null;
   return (
     <>
       <h1>My plan</h1>
@@ -47,6 +51,15 @@ export default async function MyPlan() {
           </div>
         );
       })}
+      {prefs && (
+        <form action={saveEmailPrefs} className="card" id="email">
+          <strong>Emails to {customer.email}</strong>
+          {sp.emailsaved && <div className="note ok">Saved.</div>}
+          <p style={{ margin: '10px 0 0' }}><label className="check"><input type="checkbox" name="email_alerts" defaultChecked={prefs.email_alerts} />Plan reminders and WiFi maintenance</label></p>
+          <p style={{ margin: '6px 0 12px' }}><label className="check"><input type="checkbox" name="email_promos" defaultChecked={prefs.email_promos} />Offers and buy-again reminders</label></p>
+          <button className="alt sm">Save</button>
+        </form>
+      )}
       {orders.length > 0 && !orders.some((o) => o.last_synced_at) && (
         <p className="muted">This page shows what your plan includes, not how much you have used. Your time starts counting on the WiFi itself.</p>
       )}

@@ -68,8 +68,8 @@ export default function TeamGuide() {
       </div>
       <div className="card">
         <h3>7. Notices and alerts</h3>
-        <p>Tell customers about <strong>maintenance</strong>, an <strong>outage</strong>, an <strong>offer</strong> or general news, for one lodge or all of them. Each notice can show as a banner on the WiFi pages between the times you choose, be sent to phones as a notification (now or at a set time), or both. Press <strong>End now</strong> when the work is finished.</p>
-        <p>Customers turn alerts on from their receipt or My plan. Once on, the site also sends <strong>plan reminders</strong> by itself: before a plan runs out, when it has ended, and buy-again reminders 2 days, 1 week and 2 weeks later (only to people who accepted offers). You can switch the reminders off on the same page.</p>
+        <p>Tell customers about <strong>maintenance</strong>, an <strong>outage</strong>, an <strong>offer</strong> or general news, for one lodge or all of them. Each notice can show as a banner on the WiFi pages between the times you choose, be sent to phones as a notification and by email (now or at a set time), or any mix. Press <strong>End now</strong> when the work is finished.</p>
+        <p>Customers turn alerts on from their receipt or My plan. Customers who gave an email address get the same by email, with an unsubscribe link in every email. The site also sends <strong>plan reminders</strong> by itself: before a plan runs out, when it has ended, and buy-again reminders 2 days, 1 week and 2 weeks later (only to people who accepted offers). You can switch the reminders off on the same page.</p>
         <p>A notification reaches a phone only when it has internet. During an outage at a lodge, customers see it on mobile data. iPhones only get notifications if the customer adds the site to the home screen first; the site shows them how.</p>
       </div>
 
