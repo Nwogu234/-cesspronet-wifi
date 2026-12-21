@@ -1,5 +1,6 @@
 'use server';
 import bcrypt from 'bcryptjs';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { one, q } from '@/lib/db';
 import { currentCustomer, safeNext, signInCustomer } from '@/lib/auth';
@@ -9,16 +10,40 @@ import { paymentMode } from '@/lib/paystack';
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 
+const UUID = /^[0-9a-f-]{36}$/;
+
+/** Start paying for a plan. Never depends on a second request carrying the login cookie, because some
+ *  hotspot sign-in browsers drop cookies: a buyer with no session signs up or logs in and goes straight on to pay. */
 export async function buy(form: FormData) {
   const planId = str(form, 'plan');
   const slug = str(form, 'slug').replace(/[^a-z0-9-]/g, '');
   const back = `/l/${slug}`;
+  if (!UUID.test(planId)) redirect(`${back}?e=no_plan`);
   const customer = await currentCustomer();
-  if (!customer) redirect(`/login?next=${encodeURIComponent(back)}`);
-  if (!/^[0-9a-f-]{36}$/.test(planId)) redirect(`${back}?e=no_plan`);
+  if (!customer) {
+    const h = await headers();
+    console.warn('[buy] no customer session', { hasCookies: Boolean(h.get('cookie')), ua: (h.get('user-agent') ?? '').slice(0, 160) });
+    // Most buyers are new, so ask them to create an account first. The page links to Log in for returning buyers.
+    redirect(`/register?next=${encodeURIComponent(back)}&plan=${planId}`);
+  }
+  await checkoutAndGo(customer, planId, back);
+}
+
+async function checkoutAndGo(customer: { id: string; phone: string; email: string | null }, planId: string, back: string): Promise<never> {
   const r = await beginCheckout(customer, planId);
   if (!r.ok) redirect(`${back}?e=${r.reason}`);
   redirect(r.url);
+}
+
+/** After sign-up or log-in: carry on to payment when a plan was chosen, otherwise go back where they came from. */
+async function afterSignIn(customerId: string, form: FormData, next: string): Promise<never> {
+  await signInCustomer(customerId);
+  const planId = str(form, 'plan');
+  if (UUID.test(planId)) {
+    const c = await one<{ id: string; phone: string; email: string | null }>('select id, phone, email from customers where id = $1', [customerId]);
+    if (c) await checkoutAndGo(c, planId, next);
+  }
+  redirect(next);
 }
 
 export async function register(form: FormData) {
@@ -27,7 +52,8 @@ export async function register(form: FormData) {
   const phone = normalisePhone(str(form, 'phone'));
   const email = str(form, 'email').toLowerCase() || null;
   const password = String(form.get('password') ?? '');
-  const fail = (m: string) => redirect(`/register?e=${encodeURIComponent(m)}&next=${encodeURIComponent(next)}`);
+  const plan = UUID.test(str(form, 'plan')) ? `&plan=${str(form, 'plan')}` : '';
+  const fail = (m: string) => redirect(`/register?e=${encodeURIComponent(m)}&next=${encodeURIComponent(next)}${plan}`);
   if (name.length < 2 || name.length > 80) fail('Please enter your name.');
   if (!phone) fail('Please enter a valid phone number, for example 08012345678.');
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail('That email address does not look right.');
@@ -47,8 +73,7 @@ export async function register(form: FormData) {
     throw e;
   }
   if (!row) fail('That phone number already has an account. Please log in instead.');
-  await signInCustomer(row!.id);
-  redirect(next);
+  await afterSignIn(row!.id, form, next);
 }
 
 export async function login(form: FormData) {
@@ -62,9 +87,9 @@ export async function login(form: FormData) {
     : phone ? await one<{ id: string; password_hash: string }>('select id, password_hash from customers where phone = $1', [phone]) : null;
   // compare even when the account is missing, so the response time does not reveal which phones have accounts
   const ok = await bcrypt.compare(password, row?.password_hash ?? DUMMY_HASH);
-  if (!row || !ok) redirect(`/login?e=1&next=${encodeURIComponent(next)}`);
-  await signInCustomer(row.id);
-  redirect(next);
+  const plan = UUID.test(str(form, 'plan')) ? `&plan=${str(form, 'plan')}` : '';
+  if (!row || !ok) redirect(`/login?e=1&next=${encodeURIComponent(next)}${plan}`);
+  await afterSignIn(row.id, form, next);
 }
 
 /** Pretend payment, only when PAYMENT_MODE is not "paystack". */
@@ -73,7 +98,7 @@ export async function fakePay(form: FormData) {
   const reference = str(form, 'reference');
   const customer = await currentCustomer();
   const order = await orderByReference(reference);
-  if (!customer || !order || order.customer_id !== customer.id) redirect('/wifi');
+  if (!order || (customer ? order.customer_id !== customer.id : Date.now() - new Date(order.created_at).getTime() > 3600_000)) redirect('/wifi');
   if (str(form, 'result') === 'cancel') {
     await q('select release_hold($1)', [order.id]);
     redirect('/wifi');

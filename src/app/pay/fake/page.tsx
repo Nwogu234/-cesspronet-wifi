@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { requireCustomer } from '@/lib/auth';
+import { currentCustomer } from '@/lib/auth';
 import { naira } from '@/lib/format';
 import { orderByReference } from '@/lib/orders';
 import { paymentMode } from '@/lib/paystack';
@@ -8,9 +8,9 @@ import { fakePay } from '../../actions';
 export default async function FakePay({ searchParams }: { searchParams: Promise<{ reference?: string }> }) {
   if (paymentMode() !== 'fake') notFound();
   const { reference = '' } = await searchParams;
-  const customer = await requireCustomer('/wifi');
+  const customer = await currentCustomer();
   const order = await orderByReference(reference);
-  if (!order || order.customer_id !== customer.id) notFound();
+  if (!order || (customer ? order.customer_id !== customer.id : Date.now() - new Date(order.created_at).getTime() > 3600_000)) notFound();
   return (
     <div className="card narrow">
       <h1>Pretend payment</h1>
