@@ -13,12 +13,13 @@ type BIP = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome:
 const HIDE_KEY = 'cw_install_hidden_until';
 
 /**
- * "Get the app" card. Android and desktop Chrome/Edge: a real Install button. iPhone/iPad Safari: the
- * Add to Home Screen steps. Hidden once installed, inside the app, or for 7 days after "Not now".
+ * "Get the app" card. Android and desktop Chrome/Edge: a real Install button. iPhone/iPad Safari: an Install
+ * button that points at Safari's Share button and says to choose Add to Home Screen. Hidden once installed, inside the app, or for 7 days after "Not now".
  */
 export function InstallPrompt() {
   const [mode, setMode] = useState<'none' | 'button' | 'ios' | 'ios-other' | 'done'>('none');
   const [evt, setEvt] = useState<BIP | null>(null);
+  const [guide, setGuide] = useState(false);
 
   useEffect(() => {
     const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
@@ -49,23 +50,34 @@ export function InstallPrompt() {
   if (mode === 'none') return null;
   if (mode === 'done') return <div className="note ok">Cesspro WiFi is on your home screen. Open it any time to buy a plan or see your code.</div>;
   return (
-    <div className="install card">
-      <div className="install-body">
-        <strong>Get the Cesspro WiFi app</strong>
-        <div className="muted">Buy plans in two taps, keep your codes, and get a reminder before your plan runs out. Free, no app store needed.</div>
-        {mode === 'ios' && (
-          <ol className="install-steps">
-            <li>Tap the <strong>Share</strong> button <svg aria-hidden width="16" height="18" viewBox="0 0 16 20" style={{ verticalAlign: -3 }}><path d="M8 1v12M4 5l4-4 4 4" fill="none" stroke="#0071e3" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M5 8H2v11h12V8h-3" fill="none" stroke="#0071e3" strokeWidth="1.8" strokeLinejoin="round" /></svg> in Safari.</li>
-            <li>Choose <strong>Add to Home Screen</strong>.</li>
-            <li>Tap <strong>Add</strong>.</li>
-          </ol>
-        )}
-        {mode === 'ios-other' && <p className="muted" style={{ margin: '8px 0 0' }}>Open this page in <strong>Safari</strong>, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p>}
-        <div className="install-actions">
-          {mode === 'button' && <button onClick={install}>Install app</button>}
-          <button className="alt sm" onClick={hide}>Not now</button>
+    <>
+      <div className="install card">
+        <div className="install-body">
+          <strong>Get the Cesspro WiFi app</strong>
+          <div className="muted">Buy plans in two taps, keep your codes, and get a reminder before your plan runs out. Free, no app store needed.</div>
+          {mode === 'ios-other' && <p className="muted" style={{ margin: '8px 0 0' }}>Open this page in <strong>Safari</strong>, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p>}
+          <div className="install-actions">
+            {mode === 'button' && <button onClick={install}>Install app</button>}
+            {mode === 'ios' && <button onClick={() => setGuide(true)}>Install app</button>}
+            <button className="alt sm" onClick={hide}>Not now</button>
+          </div>
         </div>
       </div>
-    </div>
+      {guide && (
+        // Apple lets no website open Safari's Add to Home Screen itself (the Web Share sheet does not include it),
+        // so this points at Safari's own Share button and says what to tap next.
+        <div className="ios-guide" role="dialog" aria-label="Add Cesspro WiFi to your home screen" onClick={() => setGuide(false)}>
+          <div className="ios-guide-card" onClick={(e) => e.stopPropagation()}>
+            <strong>Two taps to install</strong>
+            <ol className="install-steps">
+              <li>Tap <strong>Share</strong> <svg aria-hidden width="16" height="18" viewBox="0 0 16 20" style={{ verticalAlign: -3 }}><path d="M8 1v12M4 5l4-4 4 4" fill="none" stroke="#0071e3" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M5 8H2v11h12V8h-3" fill="none" stroke="#0071e3" strokeWidth="1.8" strokeLinejoin="round" /></svg> in Safari&apos;s bar below. <span className="muted">(Newer iPhones: tap <strong>•••</strong> first, then Share.)</span></li>
+              <li>Scroll down and choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
+            </ol>
+            <button className="alt sm" onClick={() => setGuide(false)}>Close</button>
+          </div>
+          <div className="ios-guide-arrow" aria-hidden>↓</div>
+        </div>
+      )}
+    </>
   );
 }
