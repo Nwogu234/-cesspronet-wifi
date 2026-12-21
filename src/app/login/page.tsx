@@ -16,7 +16,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <input id="password" name="password" type="password" autoComplete="current-password" required />
         <p><button>Log in</button></p>
       </form>
-      <p className="muted">New here? <Link href={`/register?next=${encodeURIComponent(next)}`}>Create an account</Link></p>
+      <p style={{ textAlign: 'center', margin: '18px 0 6px' }}><Link className="btn alt" href={`/register?next=${encodeURIComponent(next)}`}>New here? Create an account</Link></p>
       <p className="muted">Forgot your password? Message support from the <Link href="/help">Help page</Link>.</p>
       <p className="muted">Cesspro staff? <Link href="/admin/login">Admin log in</Link></p>
     </div>

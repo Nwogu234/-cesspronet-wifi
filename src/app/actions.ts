@@ -14,7 +14,8 @@ export async function buy(form: FormData) {
   const slug = str(form, 'slug').replace(/[^a-z0-9-]/g, '');
   const back = `/l/${slug}`;
   const customer = await currentCustomer();
-  if (!customer) redirect(`/login?next=${encodeURIComponent(back)}`);
+  // Most buyers are new, so ask them to create an account first. The page links to Log in for returning buyers.
+  if (!customer) redirect(`/register?next=${encodeURIComponent(back)}`);
   if (!/^[0-9a-f-]{36}$/.test(planId)) redirect(`${back}?e=no_plan`);
   const r = await beginCheckout(customer, planId);
   if (!r.ok) redirect(`${back}?e=${r.reason}`);
