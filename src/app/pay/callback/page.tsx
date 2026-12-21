@@ -31,7 +31,9 @@ export default async function Callback({ searchParams }: { searchParams: Promise
         <table><tbody>
           <tr><th>Plan</th><td>{order.plan_name} ({order.duration_label}{order.data_label ? `, ${order.data_label}` : ''}, {order.devices} device{order.devices > 1 ? 's' : ''})</td></tr>
           <tr><th>Lodge</th><td>{order.lodge_name}</td></tr>
-          <tr><th>Amount</th><td>{naira(order.amount_kobo)}</td></tr>
+          {order.fee_kobo > 0 && <><tr><th>Plan price</th><td>{naira(order.amount_kobo - order.fee_kobo)}</td></tr>
+          <tr><th>Service fee</th><td>{naira(order.fee_kobo)}</td></tr></>}
+          <tr><th>{order.fee_kobo > 0 ? 'Total paid' : 'Amount'}</th><td>{naira(order.amount_kobo)}</td></tr>
           <tr><th>Paid</th><td>{when(order.paid_at)}</td></tr>
           <tr><th>Reference</th><td>{order.reference}</td></tr>
         </tbody></table>
