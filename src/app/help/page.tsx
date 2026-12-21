@@ -1,3 +1,4 @@
+import { hotspotLoginUrl } from '@/lib/format';
 export default function Help() {
   const wa = (process.env.SUPPORT_WHATSAPP ?? '').replace(/\D/g, '');
   return (
@@ -12,6 +13,7 @@ export default function Help() {
         </ol>
         <h2 id="have-code">I already have a code</h2>
         <p>You do not need this site. Join the Cesspro Networks WiFi at your lodge and type your code on the login page that opens, the same as always.</p>
+        <p><a className="btn alt" href={hotspotLoginUrl()}>Open the WiFi login page</a></p>
         <h2>My code does not work</h2>
         <ul>
           <li>Check you are at the right lodge. A code only works at the lodge it was bought for.</li>

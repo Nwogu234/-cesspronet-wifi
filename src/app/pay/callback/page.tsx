@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { currentCustomer, requireCustomer } from '@/lib/auth';
-import { naira, when } from '@/lib/format';
+import { hotspotLoginUrl, naira, when } from '@/lib/format';
 import { settle } from '@/lib/orders';
 import { vapidPublicKey } from '@/lib/push';
 import { PushOptIn } from '../../push-optin';
@@ -29,9 +29,9 @@ export default async function Callback({ searchParams }: { searchParams: Promise
         <h1>Here is your WiFi code.</h1>
         <div className="code">{order.code}</div>
         {order.code_password && <p>Password: <strong>{order.code_password}</strong></p>}
-        {order.hotspot_login_url && (
+        {order.code && (
           <p style={{ textAlign: 'center', marginTop: 18 }}>
-            <a className="btn" href={`${order.hotspot_login_url}?username=${encodeURIComponent(order.code)}&password=${encodeURIComponent(order.code_password ?? order.code)}`}>Connect now</a>
+            <a className="btn" href={`${hotspotLoginUrl(order.hotspot_login_url)}?username=${encodeURIComponent(order.code)}&password=${encodeURIComponent(order.code_password ?? order.code)}`}>Connect now</a>
           </p>
         )}
         <div className="note">

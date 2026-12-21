@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { one, q } from '@/lib/db';
-import { naira, serviceFeeKobo } from '@/lib/format';
+import { hotspotLoginUrl, naira, serviceFeeKobo } from '@/lib/format';
 import { testMode } from '@/lib/mode';
 import { buy } from '../../actions';
 import { Notices } from '../../notices';
@@ -33,9 +33,7 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
         <p className="lead">Pick a plan, pay securely, and your WiFi code appears straight away.</p>
         <div className="actions">
           <a className="btn" href="#plans">See plans</a>
-          {lodge.hotspot_login_url
-            ? <a className="btn alt" href={lodge.hotspot_login_url}>I already have a code</a>
-            : <Link className="btn alt" href="/help#have-code">I already have a code</Link>}
+          <a className="btn alt" href={hotspotLoginUrl(lodge.hotspot_login_url)}>I already have a code</a>
         </div>
       </section>
       <InstallPrompt />

@@ -31,7 +31,7 @@ export default async function Lodges({ searchParams }: { searchParams: Promise<{
             <div className="row">
               <div><label>Lodge name</label><input name="name" required defaultValue={l.name} disabled={!owner} /></div>
               <div><label>Router name (identity)</label><input name="router_identity" defaultValue={l.router_identity ?? ''} disabled={!owner} /></div>
-              <div><label>Router login page address</label><input name="hotspot_login_url" defaultValue={l.hotspot_login_url ?? ''} placeholder="http://10.5.50.1/login" disabled={!owner} /></div>
+              <div><label>Router login page address</label><input name="hotspot_login_url" defaultValue={l.hotspot_login_url ?? ''} placeholder="http://192.168.88.1/login (used if left empty)" disabled={!owner} /></div>
             </div>
             <p><label className="check"><input type="checkbox" name="active" defaultChecked={l.active} disabled={!owner} />On (shown on the site and selling)</label></p>
             <p className="muted">Site link for this lodge: <code>/l/{l.slug}</code></p>
@@ -54,7 +54,7 @@ export default async function Lodges({ searchParams }: { searchParams: Promise<{
             <div className="row">
               <div><label>Lodge name</label><input name="name" required placeholder="OKC Lodge" /></div>
               <div><label>Router name (identity)</label><input name="router_identity" placeholder="PINK LODGE ROUTER" /></div>
-              <div><label>Router login page address</label><input name="hotspot_login_url" placeholder="http://10.5.50.1/login" /></div>
+              <div><label>Router login page address</label><input name="hotspot_login_url" placeholder="http://192.168.88.1/login (used if left empty)" /></div>
             </div>
             <p><button>Add lodge</button></p>
           </form>
