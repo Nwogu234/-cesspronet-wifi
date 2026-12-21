@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import { register } from '../actions';
 
-export default async function Register({ searchParams }: { searchParams: Promise<{ e?: string; next?: string }> }) {
+export default async function Register({ searchParams }: { searchParams: Promise<{ e?: string; next?: string; plan?: string }> }) {
   const sp = await searchParams;
   const next = sp.next ?? '/wifi';
+  const plan = /^[0-9a-f-]{36}$/.test(sp.plan ?? '') ? sp.plan! : '';
+  const keep = `next=${encodeURIComponent(next)}${plan ? `&plan=${plan}` : ''}`;
   return (
     <div className="card narrow">
       <h1>Create your account.</h1>
@@ -11,6 +13,7 @@ export default async function Register({ searchParams }: { searchParams: Promise
       {sp.e && <div className="note bad">{sp.e}</div>}
       <form action={register}>
         <input type="hidden" name="next" value={next} />
+        {plan && <input type="hidden" name="plan" value={plan} />}
         <label htmlFor="name">Full name</label>
         <input id="name" name="name" autoComplete="name" required maxLength={80} />
         <label htmlFor="phone">Phone number (WhatsApp if you have it)</label>
@@ -27,7 +30,7 @@ export default async function Register({ searchParams }: { searchParams: Promise
         </p>
         <p><button>Create account</button></p>
       </form>
-      <p className="muted">Already have an account? <Link href={`/login?next=${encodeURIComponent(next)}`}>Log in</Link></p>
+      <p className="muted">Already have an account? <Link href={`/login?${keep}`}>Log in</Link></p>
     </div>
   );
 }

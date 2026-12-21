@@ -1,16 +1,22 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireCustomer } from '@/lib/auth';
+import { currentCustomer, requireCustomer } from '@/lib/auth';
 import { naira, when } from '@/lib/format';
 import { settle } from '@/lib/orders';
 
 export default async function Callback({ searchParams }: { searchParams: Promise<{ reference?: string; trxref?: string }> }) {
   const sp = await searchParams;
   const reference = sp.reference ?? sp.trxref ?? '';
-  const customer = await requireCustomer(`/pay/callback?reference=${encodeURIComponent(reference)}`);
+  // Hotspot sign-in browsers sometimes drop the login cookie. The reference is long and random and only the
+  // buyer has it, so a recent order is shown without a login. Older ones need a login.
+  const customer = await currentCustomer();
   // Never trust the browser arriving here: settle() asks Paystack itself.
   const order = reference ? await settle(reference) : null;
-  if (!order || order.customer_id !== customer.id) notFound();
+  if (!order) notFound();
+  if (customer && order.customer_id !== customer.id) notFound();
+  if (!customer && Date.now() - new Date(order.created_at).getTime() > 6 * 3600_000) {
+    await requireCustomer(`/pay/callback?reference=${encodeURIComponent(reference)}`);
+  }
 
   if (order.status === 'fulfilled' && order.code) {
     return (
