@@ -8,7 +8,7 @@ import { fakePay } from '../../actions';
 export default async function FakePay({ searchParams }: { searchParams: Promise<{ reference?: string }> }) {
   if (paymentMode() !== 'fake') notFound();
   const { reference = '' } = await searchParams;
-  const customer = await requireCustomer('/');
+  const customer = await requireCustomer('/wifi');
   const order = await orderByReference(reference);
   if (!order || order.customer_id !== customer.id) notFound();
   return (

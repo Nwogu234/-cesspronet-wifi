@@ -12,7 +12,7 @@ export default function HowItWorks() {
         <p className="eyebrow">Cesspro Networks WiFi</p>
         <h1>Online in four steps.</h1>
         <p className="lead">Buy your WiFi plan from your phone. No queue, no cash, no waiting for anyone.</p>
-        <div className="actions noprint"><Link className="btn" href="/">Buy a plan</Link></div>
+        <div className="actions noprint"><Link className="btn" href="/wifi">Buy a plan</Link></div>
       </section>
 
       <h2>How to get online</h2>

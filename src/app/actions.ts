@@ -69,14 +69,14 @@ export async function login(form: FormData) {
 
 /** Pretend payment, only when PAYMENT_MODE is not "paystack". */
 export async function fakePay(form: FormData) {
-  if (paymentMode() !== 'fake') redirect('/');
+  if (paymentMode() !== 'fake') redirect('/wifi');
   const reference = str(form, 'reference');
   const customer = await currentCustomer();
   const order = await orderByReference(reference);
-  if (!customer || !order || order.customer_id !== customer.id) redirect('/');
+  if (!customer || !order || order.customer_id !== customer.id) redirect('/wifi');
   if (str(form, 'result') === 'cancel') {
     await q('select release_hold($1)', [order.id]);
-    redirect('/');
+    redirect('/wifi');
   }
   await settle(reference, { fakePaid: true });
   redirect(`/pay/callback?reference=${encodeURIComponent(reference)}`);

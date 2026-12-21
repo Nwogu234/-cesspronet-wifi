@@ -5,12 +5,12 @@ import { normalisePhone, str } from '@/lib/format';
 import { alertAdmins } from '@/lib/notify';
 import { SERVICE_OPTIONS } from '@/lib/services';
 
-const back = (m: string) => redirect('/services?e=' + encodeURIComponent(m) + '#quote');
+const back = (m: string) => redirect('/?e=' + encodeURIComponent(m) + '#quote');
 
 /** Public quote form on /services. Saves a lead for the admin Leads page. */
 export async function requestQuote(form: FormData) {
   // Bots fill every field, people never see this one.
-  if (str(form, 'website')) redirect('/services?sent=1#quote');
+  if (str(form, 'website')) redirect('/?sent=1#quote');
   const name = str(form, 'name').slice(0, 120);
   const phone = normalisePhone(str(form, 'phone'));
   const email = str(form, 'email').toLowerCase().slice(0, 200) || null;
@@ -24,12 +24,12 @@ export async function requestQuote(form: FormData) {
   if (services.length === 0 && !message) back('Tell us what you need: tick a service or write a short message.');
 
   const recent = await one<{ n: number }>(`select count(*)::int n from service_leads where phone = $1 and created_at > now() - interval '1 hour'`, [phone]);
-  if ((recent?.n ?? 0) >= 3) redirect('/services?sent=1#quote');
+  if ((recent?.n ?? 0) >= 3) redirect('/?sent=1#quote');
 
   await q(
     `insert into service_leads (name, phone, email, organisation, location, services, message) values ($1,$2,$3,$4,$5,$6,$7)`,
     [name, phone, email, organisation, location, services, message]);
   await alertAdmins('New services quote request',
     `${name} (${phone}${email ? ', ' + email : ''})\n${organisation ?? ''} ${location ?? ''}\nServices: ${services.join(', ') || 'not ticked'}\n\n${message ?? ''}\n\nOpen /admin/leads to follow up.`);
-  redirect('/services?sent=1#quote');
+  redirect('/?sent=1#quote');
 }
