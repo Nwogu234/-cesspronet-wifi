@@ -1,18 +1,27 @@
 import type { MetadataRoute } from 'next';
 
-// Lets phones add the site to the home screen. iPhones only allow push notifications for sites added this way.
+// Makes the site installable as a phone app. iPhones also need it for push notifications.
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: '/wifi',
     name: 'Cesspro Networks WiFi',
     short_name: 'Cesspro WiFi',
-    start_url: '/my-plan',
+    description: 'Buy WiFi plans at your lodge, see your codes, and get alerts before your plan runs out.',
+    start_url: '/wifi?source=app',
     scope: '/',
     display: 'standalone',
+    orientation: 'portrait',
     background_color: '#ffffff',
     theme_color: '#000080',
+    categories: ['utilities', 'shopping'],
     icons: [
-      { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
-      { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+      { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+    shortcuts: [
+      { name: 'My plan', url: '/my-plan', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
+      { name: 'Buy a plan', url: '/wifi', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
     ],
   };
 }

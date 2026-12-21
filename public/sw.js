@@ -1,6 +1,25 @@
-// Cesspro Networks service worker: shows push notifications and opens the right page when one is tapped.
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+// Cesspro Networks service worker: makes the site installable as an app, shows an offline page,
+// and shows push notifications. Pages and payments always come from the network; only the
+// offline page and app icons are cached.
+const CACHE = 'cesspro-v1';
+const OFFLINE = '/offline';
+const PRECACHE = [OFFLINE, '/icon-192.png', '/logo-white.png'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).catch(() => {}).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET' || req.mode !== 'navigate' || new URL(req.url).origin !== self.location.origin) return;
+  event.respondWith(fetch(req).catch(async () => (await caches.match(OFFLINE)) || Response.error()));
+});
 
 self.addEventListener('push', (event) => {
   let d = {};
