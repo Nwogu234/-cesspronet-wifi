@@ -16,6 +16,8 @@ Sells WiFi codes for the CessproNet lodges online.
 | `src/lib/orders.ts` | Checkout and payment settlement |
 | `tests/` | Database safety tests, a 40-buyer race test, and a browser test of the whole flow |
 | `plan-a/` | Read-only router discovery script and Plan A notes |
+| `src/app/services` | Cesspro Networks services homepage and its quote form |
+| `/admin/leads`, `/admin/jobs` | Quote requests (leads) and installation jobs for the services business |
 
 ## How a sale works
 

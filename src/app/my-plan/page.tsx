@@ -17,7 +17,7 @@ export default async function MyPlan() {
     <>
       <h1>My plan</h1>
       <p className="muted">Hello {customer.full_name}. These are the WiFi codes you have bought.</p>
-      {orders.length === 0 && <div className="card">You have not bought a plan yet. <Link href="/">Buy a plan</Link></div>}
+      {orders.length === 0 && <div className="card">You have not bought a plan yet. <Link href="/wifi">Buy a plan</Link></div>}
       {orders.map((o) => {
         const live = left(o.time_left_seconds, o.data_left_bytes);
         return (

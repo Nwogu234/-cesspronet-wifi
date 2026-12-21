@@ -3,7 +3,7 @@ import { login } from '../actions';
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ e?: string; next?: string }> }) {
   const sp = await searchParams;
-  const next = sp.next ?? '/';
+  const next = sp.next ?? '/wifi';
   return (
     <div className="card narrow">
       <h1>Welcome back.</h1>

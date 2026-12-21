@@ -58,7 +58,7 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
           );
         })}
       </div>
-      <p className="muted" style={{ marginTop: 18 }}>Not at {lodge.name}? <Link href="/?choose=1">Choose another lodge</Link></p>
+      <p className="muted" style={{ marginTop: 18 }}>Not at {lodge.name}? <Link href="/wifi?choose=1">Choose another lodge</Link></p>
     </>
   );
 }

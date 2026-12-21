@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
     ? await one<{ slug: string }>(
         'select slug from lodges where active and (lower(router_identity) = lower($1) or slug = lower($1) or lower(name) = lower($1))', [router])
     : null;
-  const res = NextResponse.redirect(`${siteUrl()}${lodge ? `/l/${lodge.slug}` : '/?choose=1'}`);
+  const res = NextResponse.redirect(`${siteUrl()}${lodge ? `/l/${lodge.slug}` : '/wifi?choose=1'}`);
   if (lodge) res.cookies.set('cw_lodge', lodge.slug, { path: '/', maxAge: 60 * 60 * 12, sameSite: 'lax' });
   return res;
 }

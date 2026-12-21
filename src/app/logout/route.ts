@@ -4,5 +4,5 @@ import { siteUrl } from '@/lib/paystack';
 
 export async function GET() {
   await signOutCustomer();
-  return NextResponse.redirect(`${siteUrl()}/`);
+  return NextResponse.redirect(`${siteUrl()}/wifi`);
 }
