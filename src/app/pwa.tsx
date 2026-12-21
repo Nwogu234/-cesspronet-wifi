@@ -50,7 +50,6 @@ export function InstallPrompt() {
   if (mode === 'done') return <div className="note ok">Cesspro WiFi is on your home screen. Open it any time to buy a plan or see your code.</div>;
   return (
     <div className="install card">
-      <img src="/icon-192.png" alt="" className="install-icon" />
       <div className="install-body">
         <strong>Get the Cesspro WiFi app</strong>
         <div className="muted">Buy plans in two taps, keep your codes, and get a reminder before your plan runs out. Free, no app store needed.</div>
