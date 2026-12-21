@@ -1,0 +1,53 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { requireCustomer } from '@/lib/auth';
+import { naira, when } from '@/lib/format';
+import { settle } from '@/lib/orders';
+
+export default async function Callback({ searchParams }: { searchParams: Promise<{ reference?: string; trxref?: string }> }) {
+  const sp = await searchParams;
+  const reference = sp.reference ?? sp.trxref ?? '';
+  const customer = await requireCustomer(`/pay/callback?reference=${encodeURIComponent(reference)}`);
+  // Never trust the browser arriving here: settle() asks Paystack itself.
+  const order = reference ? await settle(reference) : null;
+  if (!order || order.customer_id !== customer.id) notFound();
+
+  if (order.status === 'fulfilled' && order.code) {
+    return (
+      <div className="card">
+        <h1>Payment received. Here is your WiFi code</h1>
+        <div className="code">{order.code}</div>
+        {order.code_password && <p>Password: <strong>{order.code_password}</strong></p>}
+        <div className="note">
+          <strong>How to connect:</strong> join the CessproNet WiFi at {order.lodge_name}. When the login page opens, type this code exactly as shown (capital and small letters matter).
+        </div>
+        <h2>Receipt</h2>
+        <table><tbody>
+          <tr><th>Plan</th><td>{order.plan_name} ({order.duration_label}{order.data_label ? `, ${order.data_label}` : ''}, {order.devices} device{order.devices > 1 ? 's' : ''})</td></tr>
+          <tr><th>Lodge</th><td>{order.lodge_name}</td></tr>
+          <tr><th>Amount</th><td>{naira(order.amount_kobo)}</td></tr>
+          <tr><th>Paid</th><td>{when(order.paid_at)}</td></tr>
+          <tr><th>Reference</th><td>{order.reference}</td></tr>
+        </tbody></table>
+        <p className="muted">This code only works at {order.lodge_name}. You can find it again any time under <Link href="/my-plan">My plan</Link>.</p>
+      </div>
+    );
+  }
+  if (order.status === 'refund_needed' || order.status === 'refunded') {
+    return (
+      <div className="card">
+        <h1>We received your payment but ran out of codes</h1>
+        <div className="note warn">We are sorry. Your {naira(order.amount_kobo)} will be refunded to you. Our team has been alerted. Reference: <strong>{order.reference}</strong></div>
+        <p><Link href="/help">Contact support</Link></p>
+      </div>
+    );
+  }
+  return (
+    <div className="card">
+      <h1>Payment not confirmed yet</h1>
+      <p>We have not received confirmation of your payment. Bank transfers can take a minute or two.</p>
+      <p><a className="btn" href={`/pay/callback?reference=${encodeURIComponent(order.reference)}`}>Check again</a></p>
+      <p className="muted">If money left your account, do not pay again. Your code will also appear under <Link href="/my-plan">My plan</Link> once the payment is confirmed. Reference: {order.reference}</p>
+    </div>
+  );
+}

@@ -1,0 +1,110 @@
+import 'server-only';
+import crypto from 'node:crypto';
+import { one, q } from './db';
+import { alertAdmins, deliverCode } from './notify';
+import { paymentMode, startPayment, verifyPayment } from './paystack';
+
+export type OrderView = {
+  id: string; reference: string; status: string; amount_kobo: number; created_at: Date; paid_at: Date | null;
+  customer_id: string; lodge_name: string; plan_name: string; duration_label: string; data_label: string | null;
+  speed_label: string | null; devices: number; code: string | null; code_password: string | null; code_state: string | null;
+  first_used_at: Date | null; time_left_seconds: string | null; data_left_bytes: string | null; last_synced_at: Date | null;
+};
+
+const ORDER_SELECT = `
+  select o.id, o.reference, o.status, o.amount_kobo, o.created_at, o.paid_at, o.customer_id,
+         l.name as lodge_name, p.name as plan_name, p.duration_label, p.data_label, p.speed_label, p.devices,
+         case when o.status = 'fulfilled' then c.code end as code,
+         case when o.status = 'fulfilled' then c.password end as code_password,
+         case when o.status = 'fulfilled' then c.state::text end as code_state,
+         c.first_used_at, c.time_left_seconds, c.data_left_bytes, c.last_synced_at
+  from orders o
+  join lodges l on l.id = o.lodge_id
+  join plans p on p.id = o.plan_id
+  left join codes c on c.id = o.code_id`;
+
+export const orderByReference = (reference: string) => one<OrderView>(`${ORDER_SELECT} where o.reference = $1`, [reference]);
+export const ordersForCustomer = (customerId: string) =>
+  q<OrderView>(`${ORDER_SELECT} where o.customer_id = $1 and o.status in ('fulfilled','refund_needed','refunded') order by o.created_at desc limit 100`, [customerId]);
+
+/** Create the order, hold a code, and return where to send the buyer. */
+export async function beginCheckout(customer: { id: string; phone: string; email: string | null }, planId: string):
+  Promise<{ ok: true; url: string } | { ok: false; reason: 'no_plan' | 'out_of_stock' | 'payment_unavailable' }> {
+  const plan = await one<{ id: string; lodge_id: string; price_kobo: number; name: string }>(
+    `select p.id, p.lodge_id, p.price_kobo, p.name from plans p join lodges l on l.id = p.lodge_id
+      where p.id = $1 and p.active and l.active`, [planId]);
+  if (!plan) return { ok: false, reason: 'no_plan' };
+
+  const reference = `CW-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+  const order = await one<{ id: string }>(
+    `insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo) values ($1,$2,$3,$4,$5) returning id`,
+    [reference, customer.id, plan.lodge_id, plan.id, plan.price_kobo]);
+  const held = await one<{ hold_code: string | null }>('select hold_code($1, $2)', [order!.id, Number(process.env.HOLD_MINUTES) || 20]);
+  if (!held?.hold_code) {
+    await q(`update orders set status = 'abandoned', note = 'out of stock at checkout' where id = $1`, [order!.id]);
+    return { ok: false, reason: 'out_of_stock' };
+  }
+  try {
+    const url = await startPayment({
+      reference,
+      amountKobo: plan.price_kobo,
+      email: customer.email ?? `${customer.phone}@wifi.cesspro.invalid`,
+      metadata: { order_id: order!.id, plan: plan.name, phone: customer.phone },
+    });
+    return { ok: true, url };
+  } catch (e) {
+    console.error(e);
+    await q('select release_hold($1)', [order!.id]);
+    return { ok: false, reason: 'payment_unavailable' };
+  }
+}
+
+/**
+ * Check with Paystack and, if paid, hand out exactly one code. Safe to call from the webhook
+ * and the callback page at the same time, and any number of times.
+ */
+export async function settle(reference: string, opts: { fakePaid?: boolean } = {}): Promise<OrderView | null> {
+  const before = await one<{ id: string; status: string; amount_kobo: number }>('select id, status, amount_kobo from orders where reference = $1', [reference]);
+  if (!before) return null;
+  if (!['pending', 'abandoned'].includes(before.status)) return orderByReference(reference);
+
+  let paid = false, amount = 0, raw: unknown = null;
+  if (paymentMode() === 'fake') {
+    paid = opts.fakePaid === true; amount = before.amount_kobo; raw = { fake: true };
+  } else {
+    const v = await verifyPayment(reference);
+    paid = v.paid; amount = v.amountKobo; raw = v.raw;
+  }
+  if (!paid) return orderByReference(reference);
+
+  // Money arrived for a checkout we had given up on: reopen it so it is either fulfilled or flagged for refund.
+  await q(`update orders set status = 'pending' where reference = $1 and status = 'abandoned'`, [reference]);
+  const r = await one<{ status: string; code_id: string | null; already_done: boolean }>(
+    'select status, code_id, already_done from fulfil_order($1, $2, $3)', [reference, amount, JSON.stringify(raw)]);
+  const order = await orderByReference(reference);
+  if (!r || !order || r.already_done) return order;
+
+  if (r.status === 'fulfilled' && order.code) {
+    const cust = await one<{ phone: string; email: string | null }>('select phone, email from customers where id = $1', [order.customer_id]);
+    await deliverCode({ orderId: order.id, codeId: r.code_id!, code: order.code, password: order.code_password,
+      plan: order.plan_name, lodge: order.lodge_name, phone: cust!.phone, email: cust!.email }).catch((e) => console.error(e));
+    await lowStockCheck(order.id).catch((e) => console.error(e));
+  } else if (r.status === 'refund_needed') {
+    await alertAdmins('REFUND NEEDED', `Order ${reference} was paid but ${order.lodge_name} has no "${order.plan_name}" codes left. Refund it in Paystack and upload more codes.`);
+  } else if (r.status === 'failed') {
+    await alertAdmins('Payment amount mismatch', `Order ${reference} was paid with the wrong amount. Check it in Paystack.`);
+  }
+  return orderByReference(reference);
+}
+
+async function lowStockCheck(orderId: string) {
+  const s = await one<{ lodge_name: string; plan_name: string; available: string; low_stock_threshold: number }>(
+    `select s.lodge_name, s.plan_name, s.available, s.low_stock_threshold
+       from plan_stock s join orders o on o.plan_id = s.plan_id where o.id = $1`, [orderId]);
+  if (!s) return;
+  const left = Number(s.available);
+  // alert when the level is crossed and again when the last code goes, not on every sale
+  if (left === s.low_stock_threshold || left === 0) {
+    await alertAdmins('Low WiFi code stock', `${s.lodge_name} / ${s.plan_name}: ${left} codes left. Upload more.`);
+  }
+}

@@ -1,0 +1,48 @@
+import Link from 'next/link';
+import { requireCustomer } from '@/lib/auth';
+import { naira, when } from '@/lib/format';
+import { ordersForCustomer } from '@/lib/orders';
+
+function left(seconds: string | null, bytes: string | null): string | null {
+  const parts: string[] = [];
+  if (seconds !== null) { const s = Number(seconds); parts.push(s >= 86400 ? `${(s / 86400).toFixed(1)} days` : `${Math.round(s / 360) / 10} hours`); }
+  if (bytes !== null) parts.push(`${(Number(bytes) / 1024 ** 3).toFixed(2)} GB`);
+  return parts.length ? parts.join(' · ') + ' left' : null;
+}
+
+export default async function MyPlan() {
+  const customer = await requireCustomer('/my-plan');
+  const orders = await ordersForCustomer(customer.id);
+  return (
+    <>
+      <h1>My plan</h1>
+      <p className="muted">Hello {customer.full_name}. These are the WiFi codes you have bought.</p>
+      {orders.length === 0 && <div className="card">You have not bought a plan yet. <Link href="/">Buy a plan</Link></div>}
+      {orders.map((o) => {
+        const live = left(o.time_left_seconds, o.data_left_bytes);
+        return (
+          <div className="card" key={o.id}>
+            <strong>{o.plan_name}</strong> at {o.lodge_name}
+            {o.status === 'fulfilled' && o.code ? (
+              <>
+                <div className="code" style={{ margin: '10px 0', fontSize: '1.5rem' }}>{o.code}</div>
+                {o.code_password && <div>Password: <strong>{o.code_password}</strong></div>}
+                {o.code_state === 'revoked' && <div className="note bad">This code has been cancelled.</div>}
+              </>
+            ) : (
+              <div className="note warn">Paid, but no code was available. {o.status === 'refunded' ? 'This has been refunded.' : 'A refund is on its way.'}</div>
+            )}
+            <div className="muted">
+              Plan allowance: {o.duration_label}{o.data_label ? `, ${o.data_label}` : ''}{o.speed_label ? `, ${o.speed_label}` : ''}, {o.devices} device{o.devices > 1 ? 's' : ''}
+              <br />Bought {when(o.paid_at ?? o.created_at)} · {naira(o.amount_kobo)} · Ref {o.reference}
+              {live && <><br /><strong>{live}</strong> (checked {when(o.last_synced_at)})</>}
+            </div>
+          </div>
+        );
+      })}
+      {orders.length > 0 && !orders.some((o) => o.last_synced_at) && (
+        <p className="muted">This page shows what your plan includes, not how much you have used. Your time starts counting on the WiFi itself.</p>
+      )}
+    </>
+  );
+}
