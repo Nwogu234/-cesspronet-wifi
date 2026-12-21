@@ -48,20 +48,17 @@ export function InstallPrompt() {
   };
 
   if (mode === 'none') return null;
-  if (mode === 'done') return <div className="note ok">Cesspro WiFi is on your home screen. Open it any time to buy a plan or see your code.</div>;
+  if (mode === 'done') return <div className="install-float done" role="status"><div className="install-text"><strong>Installed.</strong><span>Open Cesspro WiFi from your home screen.</span></div><button className="install-close" aria-label="Close" onClick={() => setMode('none')}>×</button></div>;
   return (
     <>
-      <div className="install card">
-        <div className="install-body">
+      <div className="install-float" role="region" aria-label="Install the app">
+        <div className="install-text">
           <strong>Get the Cesspro WiFi app</strong>
-          <div className="muted">Buy plans in two taps, keep your codes, and get a reminder before your plan runs out. Free, no app store needed.</div>
-          {mode === 'ios-other' && <p className="muted" style={{ margin: '8px 0 0' }}>Open this page in <strong>Safari</strong>, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p>}
-          <div className="install-actions">
-            {mode === 'button' && <button onClick={install}>Install app</button>}
-            {mode === 'ios' && <button onClick={() => setGuide(true)}>Install app</button>}
-            <button className="alt sm" onClick={hide}>Not now</button>
-          </div>
+          <span>{mode === 'ios-other' ? 'Open this page in Safari to install it.' : 'Buy plans faster and get plan reminders.'}</span>
         </div>
+        {mode === 'button' && <button className="sm" onClick={install}>Install</button>}
+        {mode === 'ios' && <button className="sm" onClick={() => setGuide(true)}>Install</button>}
+        <button className="install-close" aria-label="Not now" onClick={hide}>×</button>
       </div>
       {guide && (
         // Apple lets no website open Safari's Add to Home Screen itself (the Web Share sheet does not include it),
