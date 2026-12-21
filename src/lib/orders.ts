@@ -29,7 +29,7 @@ export const ordersForCustomer = (customerId: string) =>
   q<OrderView>(`${ORDER_SELECT} where o.customer_id = $1 and o.status in ('fulfilled','refund_needed','refunded') order by o.created_at desc limit 100`, [customerId]);
 
 /** Create the order, hold a code, and return where to send the buyer. */
-export async function beginCheckout(customer: { id: string; phone: string; email: string | null }, planId: string):
+export async function beginCheckout(customer: { id: string; phone: string | null; email: string | null }, planId: string):
   Promise<{ ok: true; url: string } | { ok: false; reason: 'no_plan' | 'out_of_stock' | 'payment_unavailable' }> {
   const plan = await one<{ id: string; lodge_id: string; price_kobo: number; name: string }>(
     `select p.id, p.lodge_id, p.price_kobo, p.name from plans p join lodges l on l.id = p.lodge_id
@@ -51,8 +51,8 @@ export async function beginCheckout(customer: { id: string; phone: string; email
     const url = await startPayment({
       reference,
       amountKobo: total,
-      email: customer.email ?? `${customer.phone}@wifi.cesspro.invalid`,
-      metadata: { order_id: order!.id, plan: plan.name, phone: customer.phone,
+      email: customer.email ?? `${customer.phone ?? customer.id}@wifi.cesspro.invalid`,
+      metadata: { order_id: order!.id, plan: plan.name, phone: customer.phone ?? '',
         plan_price: `NGN ${plan.price_kobo / 100}`, service_fee: `NGN ${fee / 100}` },
     });
     return { ok: true, url };
@@ -89,7 +89,7 @@ export async function settle(reference: string, opts: { fakePaid?: boolean } = {
   if (!r || !order || r.already_done) return order;
 
   if (r.status === 'fulfilled' && order.code) {
-    const cust = await one<{ phone: string; email: string | null }>('select phone, email from customers where id = $1', [order.customer_id]);
+    const cust = await one<{ phone: string | null; email: string | null }>('select phone, email from customers where id = $1', [order.customer_id]);
     await deliverCode({ orderId: order.id, codeId: r.code_id!, code: order.code, password: order.code_password,
       plan: order.plan_name, lodge: order.lodge_name, phone: cust!.phone, email: cust!.email }).catch((e) => console.error(e));
     await lowStockCheck(order.id).catch((e) => console.error(e));

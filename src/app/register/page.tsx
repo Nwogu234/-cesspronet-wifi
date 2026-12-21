@@ -16,16 +16,16 @@ export default async function Register({ searchParams }: { searchParams: Promise
         {plan && <input type="hidden" name="plan" value={plan} />}
         <label htmlFor="name">Full name</label>
         <input id="name" name="name" autoComplete="name" required maxLength={80} />
-        <label htmlFor="phone">Phone number (WhatsApp if you have it)</label>
-        <input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="08012345678" required />
-        <label htmlFor="email">Email (optional, you can log in with it too)</label>
-        <input id="email" name="email" type="email" autoComplete="email" />
+        <label htmlFor="email">Email</label>
+        <input id="email" name="email" type="email" autoComplete="email" autoCapitalize="none" required placeholder="you@example.com" />
+        <label htmlFor="phone">Phone number (optional, WhatsApp if you have it)</label>
+        <input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="08012345678" />
         <label htmlFor="password">Choose a password</label>
         <input id="password" name="password" type="password" autoComplete="new-password" minLength={6} required />
         <p>
           <label className="check">
             <input type="checkbox" name="consent" required />
-            I agree that Cesspro Networks may keep my name and phone number to sell me WiFi and send my codes, as explained in the <Link href="/privacy" target="_blank">privacy notice</Link>.
+            I agree that Cesspro Networks may keep my name, email and phone number to sell me WiFi and send my codes, as explained in the <Link href="/privacy" target="_blank">privacy notice</Link>.
           </label>
         </p>
         <p><button>Create account</button></p>

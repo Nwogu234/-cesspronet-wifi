@@ -65,7 +65,7 @@ export default async function Notices({ searchParams }: { searchParams: Promise<
         <div className="card stat"><div className="muted">Showing on the site now</div><div className="price">{live.filter((n) => n.show_on_site && new Date(n.starts_at).getTime() <= Date.now()).length}</div><div className="muted">notices</div></div>
       </div>
 
-      <h2>New notice</h2>
+      <h2 id="new">New notice</h2>
       <form action={createNotice} className="card">
         <div className="row">
           <div><label>What is it?</label>
@@ -101,11 +101,11 @@ export default async function Notices({ searchParams }: { searchParams: Promise<
         <button>Save notice</button>
       </form>
 
-      <h2>Current and upcoming</h2>
+      <h2 id="current">Current and upcoming</h2>
       {live.length === 0 && <div className="note">Nothing showing or scheduled.</div>}
       {live.map((n) => <NoticeCard key={n.id} n={n} />)}
 
-      <h2>Plan reminders</h2>
+      <h2 id="reminders">Plan reminders</h2>
       <form action={setReminders} className="card">
         <p className="muted" style={{ marginTop: 0 }}>Sent by themselves to customers who turned alerts on, and by email to customers who gave an email address. A plan&apos;s time counts from when it was bought, until the routers report real usage. Buying a new plan at the same lodge stops the reminders for the old one.</p>
         <label className="check"><input type="checkbox" name="plan_reminders" defaultChecked={planOn} />Plan ending soon, and plan has ended</label><br />

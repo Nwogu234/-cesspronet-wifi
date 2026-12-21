@@ -14,12 +14,12 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
   const params: unknown[] = [];
   if (s) {
     params.push(s, `%${s}%`, phone ?? s);
-    where.push('(c.code = $1 or o.reference ilike $2 or cu.full_name ilike $2 or cu.phone = $3)');
+    where.push('(c.code = $1 or o.reference ilike $2 or cu.full_name ilike $2 or cu.email ilike $2 or cu.phone = $3)');
   }
   if (!sp.all && !s) where.push(`o.status in ('fulfilled','refund_needed','refunded','failed')`);
   const orders = await q<{ id: string; reference: string; status: string; amount_kobo: number; created_at: Date; paid_at: Date | null;
-    full_name: string; phone: string; lodge: string; plan: string; code: string | null; code_id: string | null; code_state: string | null }>(
-    `select o.id, o.reference, o.status, o.amount_kobo, o.created_at, o.paid_at, cu.full_name, cu.phone, l.name lodge, p.name plan,
+    full_name: string; phone: string | null; email: string | null; lodge: string; plan: string; code: string | null; code_id: string | null; code_state: string | null }>(
+    `select o.id, o.reference, o.status, o.amount_kobo, o.created_at, o.paid_at, cu.full_name, cu.phone, cu.email, l.name lodge, p.name plan,
             c.code, c.id code_id, c.state::text code_state
        from orders o join customers cu on cu.id = o.customer_id join lodges l on l.id = o.lodge_id join plans p on p.id = o.plan_id
        left join codes c on c.id = o.code_id
@@ -43,7 +43,7 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
       </table></div>
       <h2>Orders</h2>
       <form className="row" method="get">
-        <div><input name="s" defaultValue={s} placeholder="Search by code, phone, name or reference" /></div>
+        <div><input name="s" defaultValue={s} placeholder="Search by code, name, email, phone or reference" /></div>
         <div style={{ flex: '0 0 auto' }}><button>Search</button></div>
         <div style={{ flex: '0 0 auto' }}><a href="/admin/sales?all=1">Show unpaid too</a></div>
       </form>
@@ -53,7 +53,7 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
           {orders.map((o) => (
             <tr key={o.id}>
               <td>{when(o.paid_at ?? o.created_at)}</td>
-              <td>{o.full_name}<br /><span className="muted">{o.phone}</span></td>
+              <td>{o.full_name}<br /><span className="muted">{o.email ?? ''}{o.email && o.phone ? ' · ' : ''}{o.phone ?? ''}</span></td>
               <td>{o.lodge}<br /><span className="muted">{o.plan}</span></td>
               <td>{o.status === 'fulfilled' ? o.code : ''}{o.code_state === 'revoked' && <> <span className="tag bad">revoked</span></>}</td>
               <td>{naira(o.amount_kobo)}</td>

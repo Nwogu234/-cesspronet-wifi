@@ -43,7 +43,7 @@ async function readToken(name: string, aud: string): Promise<{ sub: string; iat:
 }
 const readCookie = async (name: string, aud: string) => (await readToken(name, aud))?.sub ?? null;
 
-export type Customer = { id: string; full_name: string; phone: string; email: string | null };
+export type Customer = { id: string; full_name: string; phone: string | null; email: string | null };
 export type Admin = { id: string; full_name: string; email: string; role: 'owner' | 'admin' };
 
 export const signInCustomer = (id: string) => setCookie(CUSTOMER_COOKIE, id, 'customer', 60);

@@ -103,7 +103,7 @@ Setup:
 
 ### Customer accounts: email confirmation and forgotten passwords
 
-A customer who gives an email gets a confirmation link (72 h). Only confirmed addresses get notice and reminder emails or password reset links. `/forgot` emails a 1-hour, single-use reset link; tokens are stored only as SHA-256 hashes. Phone-only customers ask support: staff find them in `/admin/customers`, check identity, and make a 24-hour link to send on WhatsApp. Setting a new password signs out older logins. Customers can add or change their email on My plan. Migration `0009_account_security.sql`.
+Email is required at sign-up; phone is optional (migration `0010`). Customers log in with either. Sign-up and adding or changing an email send a confirmation link (72 h); only confirmed addresses get notice and reminder emails. `/forgot` emails a 1-hour, single-use reset link to the account's email (opening it also confirms the email); tokens are stored only as SHA-256 hashes, at most 3 an hour. Setting a new password signs out older logins. `/admin/customers` searches customers. Migration `0009_account_security.sql`.
 
 ### Branding
 

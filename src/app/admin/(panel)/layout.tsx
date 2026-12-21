@@ -1,30 +1,47 @@
-import Link from 'next/link';
 import { requireAdmin } from '@/lib/auth';
 import { one } from '@/lib/db';
 import { adminLogout } from '../actions';
+import { AdminNav, type NavGroup } from './admin-nav';
+
+const count = async (sql: string) => (await one<{ n: number }>(sql).catch(() => null))?.n ?? 0;
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin();
-  const newLeads = (await one<{ n: number }>(`select count(*)::int n from service_leads where status = 'new'`).catch(() => null))?.n ?? 0;
+  const [newLeads, refunds, disable] = await Promise.all([
+    count(`select count(*)::int n from service_leads where status = 'new'`),
+    count(`select count(*)::int n from orders where status = 'refund_needed'`),
+    count(`select count(*)::int n from disable_tasks where done_at is null`),
+  ]);
+  const groups: NavGroup[] = [
+    { title: 'Overview', items: [{ href: '/admin', label: 'Dashboard' }] },
+    { title: 'WiFi shop', items: [
+      { href: '/admin/stock', label: 'Stock', sub: [{ href: '/admin/stock#batches', label: 'Batches' }] },
+      { href: '/admin/upload', label: 'Upload codes' },
+      { href: '/admin/plans', label: 'Plans' },
+      { href: '/admin/lodges', label: 'Lodges and routers' },
+      { href: '/admin/disable', label: 'Codes to disable', badge: disable },
+    ] },
+    { title: 'Sales and customers', items: [
+      { href: '/admin/sales', label: 'Sales', badge: refunds },
+      { href: '/admin/customers', label: 'Customers' },
+    ] },
+    { title: 'Messages', items: [
+      { href: '/admin/notices', label: 'Notices and alerts', sub: [
+        { href: '/admin/notices#new', label: 'New notice' },
+        { href: '/admin/notices#current', label: 'Current and upcoming' },
+        { href: '/admin/notices#reminders', label: 'Plan reminders' },
+      ] },
+    ] },
+    { title: 'Services business', items: [
+      { href: '/admin/leads', label: 'Leads', badge: newLeads },
+      { href: '/admin/jobs', label: 'Jobs' },
+    ] },
+  ];
   return (
-    <>
-      <div className="card adminbar">
-        <strong>Admin</strong>
-        <Link href="/admin">Stock</Link>
-        <Link href="/admin/upload">Upload codes</Link>
-        <Link href="/admin/lodges">Lodges</Link>
-        <Link href="/admin/plans">Plans</Link>
-        <Link href="/admin/sales">Sales</Link>
-        <Link href="/admin/disable">Codes to disable</Link>
-        <Link href="/admin/notices">Notices</Link>
-        <Link href="/admin/customers">Customers</Link>
-        <span className="sep" />
-        <Link href="/admin/leads">Leads{newLeads > 0 && <span className="tag warn" style={{ marginLeft: 6 }}>{newLeads}</span>}</Link>
-        <Link href="/admin/jobs">Jobs</Link>
-        <span className="muted" style={{ marginLeft: 'auto' }}>{admin.full_name} ({admin.role})</span>
-        <form action={adminLogout} className="inline"><button className="alt sm">Log out</button></form>
-      </div>
-      {children}
-    </>
+    <div className="admin-shell">
+      <AdminNav groups={groups} name={admin.full_name} role={admin.role === 'owner' ? 'Owner' : 'Admin'}
+        logout={<form action={adminLogout}><button className="admin-logout">Log out</button></form>} />
+      <section className="admin-main">{children}</section>
+    </div>
   );
 }

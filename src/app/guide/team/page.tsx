@@ -68,8 +68,8 @@ export default function TeamGuide() {
       </div>
       <div className="card">
         <h3>8. Customers and forgotten passwords</h3>
-        <p>Customers who gave an email confirm it from a link we email them. Then <strong>Forgot your password?</strong> on the log in page emails them a reset link that works for 1 hour.</p>
-        <p>A customer with only a phone number (or an email they never confirmed) cannot do that, so they message support. Find them under <strong>Customers</strong>, <strong>check it is really them</strong> (call the number on the account, or ask for a recent payment reference), then press <strong>Make password reset link</strong> and send it on WhatsApp. The link works once, for 24 hours. A new password logs out every other phone on that account.</p>
+        <p>Every customer signs up with an email; a phone number is optional. We email them a link to confirm the address.</p>
+        <p><strong>Forgot your password?</strong> on the log in page emails them a reset link that works once, for 1 hour. A new password logs out every other phone on that account. <strong>Customers</strong> in the admin finds anyone by name, email or phone.</p>
       </div>
       <div className="card">
         <h3>7. Notices and alerts</h3>

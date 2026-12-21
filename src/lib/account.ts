@@ -2,14 +2,13 @@ import 'server-only';
 import crypto from 'node:crypto';
 import { one, q } from './db';
 import { emailConfigured, sendAlertEmails } from './email';
-import { siteUrl } from './paystack';
 
 const sha = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
 
-async function makeToken(customerId: string, kind: 'verify_email' | 'reset_password', hours: number, email: string | null, adminId: string | null = null) {
+async function makeToken(customerId: string, kind: 'verify_email' | 'reset_password', hours: number, email: string | null) {
   const token = crypto.randomBytes(32).toString('base64url');
   await q(`insert into customer_tokens (customer_id, kind, token_hash, email, created_by, expires_at)
-           values ($1, $2, $3, $4, $5, now() + make_interval(hours => $6))`, [customerId, kind, sha(token), email, adminId, hours]);
+           values ($1, $2, $3, $4, null, now() + make_interval(hours => $5))`, [customerId, kind, sha(token), email, hours]);
   return token;
 }
 
@@ -50,23 +49,17 @@ export async function verifyEmailToken(token: string): Promise<string | null> {
 }
 
 /**
- * Forgot password. Sends a 1-hour link only to a verified email, so a mistyped address never gets control of
- * someone's account. Says nothing about whether the account exists.
+ * Forgot password. Sends a 1-hour link to the account's email. Opening it also confirms the email.
+ * Says nothing about whether the account exists.
  */
 export async function requestPasswordReset(customerId: string): Promise<void> {
   const c = await one<{ email: string | null; email_verified_at: Date | null }>('select email, email_verified_at from customers where id = $1', [customerId]);
-  if (!c?.email || !c.email_verified_at || !emailConfigured()) return;
+  if (!c?.email || !emailConfigured()) return;
   if (await recent(customerId, 'reset_password') >= 3) return;
   const token = await makeToken(customerId, 'reset_password', 1, c.email);
   await sendLink(c.email, customerId, 'Reset your Cesspro Networks WiFi password', 'Reset your password',
     'Someone asked to reset the password for your Cesspro Networks WiFi account. If it was you, tap the button within 1 hour. If not, ignore this email and nothing changes.',
     'Choose a new password', `/reset-password?t=${token}`);
-}
-
-/** For staff helping a phone-only customer after checking who they are. The link works for 24 hours. */
-export async function staffResetLink(customerId: string, adminId: string): Promise<string> {
-  const token = await makeToken(customerId, 'reset_password', 24, null, adminId);
-  return `${siteUrl()}/reset-password?t=${token}`;
 }
 
 export async function resetTokenValid(token: string): Promise<boolean> {
