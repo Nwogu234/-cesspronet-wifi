@@ -92,6 +92,22 @@ export async function savePlan(form: FormData) {
   redirect('/admin/plans?saved=1');
 }
 
+/** Removes a plan and its unsold codes. Only allowed while it has no sales, so history is never lost. */
+export async function deletePlan(form: FormData) {
+  await requireAdmin();
+  const id = str(form, 'id');
+  if (!UUID.test(id)) redirect('/admin/plans');
+  const sold = await one<{ n: string }>('select count(*) n from orders where plan_id = $1', [id]);
+  if (Number(sold?.n) > 0) {
+    redirect('/admin/plans?e=' + encodeURIComponent('This plan has sales, so it cannot be deleted. Untick "On sale" instead and it disappears from the site.'));
+  }
+  await q('delete from disable_tasks where code_id in (select id from codes where plan_id = $1)', [id]);
+  await q('delete from codes where plan_id = $1', [id]);
+  await q('delete from plans where id = $1', [id]);
+  revalidatePath('/', 'layout');
+  redirect('/admin/plans?saved=1');
+}
+
 export async function saveLodge(form: FormData) {
   await requireOwner();
   const name = str(form, 'name');

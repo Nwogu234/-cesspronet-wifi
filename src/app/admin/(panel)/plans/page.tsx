@@ -1,9 +1,9 @@
 import { q } from '@/lib/db';
-import { savePlan } from '../../actions';
+import { deletePlan, savePlan } from '../../actions';
 
 type Plan = { id: string; lodge_id: string; lodge_name: string; name: string; price_kobo: number; duration_label: string; duration_minutes: number | null;
   data_label: string | null; speed_label: string | null; devices: number; router_profile_name: string; device_profile_name: string | null;
-  low_stock_threshold: number; active: boolean };
+  low_stock_threshold: number; active: boolean; orders?: string };
 
 function Fields({ p }: { p?: Plan }) {
   return (
@@ -29,7 +29,7 @@ function Fields({ p }: { p?: Plan }) {
 export default async function Plans({ searchParams }: { searchParams: Promise<{ e?: string; saved?: string }> }) {
   const sp = await searchParams;
   const lodges = await q<{ id: string; name: string; slug: string; router_identity: string | null }>('select id, name, slug, router_identity from lodges order by name');
-  const plans = await q<Plan>('select p.*, l.name lodge_name from plans p join lodges l on l.id = p.lodge_id order by l.name, p.sort_order, p.price_kobo');
+  const plans = await q<Plan>('select p.*, l.name lodge_name, (select count(*) from orders o where o.plan_id = p.id) orders from plans p join lodges l on l.id = p.lodge_id order by l.name, p.sort_order, p.price_kobo');
   return (
     <>
       <h1>Plans</h1>
@@ -43,6 +43,11 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
             <details className="card" key={p.id}>
               <summary><strong>{p.name}</strong> · ₦{(p.price_kobo / 100).toLocaleString()} · {p.duration_label} {!p.active && <span className="tag">off</span>}</summary>
               <form action={savePlan}><input type="hidden" name="id" value={p.id} /><Fields p={p} /><button>Save</button></form>
+              <form action={deletePlan} style={{ marginTop: 12 }}>
+                <input type="hidden" name="id" value={p.id} />
+                <button className="danger sm" disabled={Number(p.orders) > 0}>Delete plan and its unsold codes</button>
+                {Number(p.orders) > 0 && <span className="muted"> Has sales, so it can only be taken off sale.</span>}
+              </form>
             </details>
           ))}
           <details className="card">
