@@ -7,6 +7,7 @@ import { currentCustomer, safeNext, signInCustomer } from '@/lib/auth';
 import { normalisePhone, str } from '@/lib/format';
 import { beginCheckout, orderByReference, settle } from '@/lib/orders';
 import { paymentMode } from '@/lib/paystack';
+import { sendVerifyEmail } from '@/lib/account';
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 
@@ -29,7 +30,7 @@ export async function buy(form: FormData) {
   await checkoutAndGo(customer, planId, back);
 }
 
-async function checkoutAndGo(customer: { id: string; phone: string; email: string | null }, planId: string, back: string): Promise<never> {
+async function checkoutAndGo(customer: { id: string; phone: string | null; email: string | null }, planId: string, back: string): Promise<never> {
   const r = await beginCheckout(customer, planId);
   if (!r.ok) redirect(`${back}?e=${r.reason}`);
   redirect(r.url);
@@ -40,7 +41,7 @@ async function afterSignIn(customerId: string, form: FormData, next: string): Pr
   await signInCustomer(customerId);
   const planId = str(form, 'plan');
   if (UUID.test(planId)) {
-    const c = await one<{ id: string; phone: string; email: string | null }>('select id, phone, email from customers where id = $1', [customerId]);
+    const c = await one<{ id: string; phone: string | null; email: string | null }>('select id, phone, email from customers where id = $1', [customerId]);
     if (c) await checkoutAndGo(c, planId, next);
   }
   redirect(next);
@@ -49,30 +50,33 @@ async function afterSignIn(customerId: string, form: FormData, next: string): Pr
 export async function register(form: FormData) {
   const next = safeNext(str(form, 'next'));
   const name = str(form, 'name');
-  const phone = normalisePhone(str(form, 'phone'));
-  const email = str(form, 'email').toLowerCase() || null;
+  const phoneRaw = str(form, 'phone');
+  const phone = phoneRaw ? normalisePhone(phoneRaw) : null;
+  const email = str(form, 'email').toLowerCase();
   const password = String(form.get('password') ?? '');
   const plan = UUID.test(str(form, 'plan')) ? `&plan=${str(form, 'plan')}` : '';
   const fail = (m: string) => redirect(`/register?e=${encodeURIComponent(m)}&next=${encodeURIComponent(next)}${plan}`);
   if (name.length < 2 || name.length > 80) fail('Please enter your name.');
-  if (!phone) fail('Please enter a valid phone number, for example 08012345678.');
-  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail('That email address does not look right.');
+  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) fail('Please enter a valid email address.');
+  if (phoneRaw && !phone) fail('That phone number does not look right, for example 08012345678. You can also leave it empty.');
   if (password.length < 6 || password.length > 100) fail('Password must be at least 6 characters.');
   if (form.get('consent') !== 'on') fail('Please tick the box to agree to the privacy notice.');
   const hash = await bcrypt.hash(password, 10);
-  if (email && await one('select 1 from customers where lower(email) = $1', [email])) {
+  if (await one('select 1 from customers where lower(email) = $1', [email])) {
     fail('That email address already has an account. Please log in instead.');
   }
+  if (phone && await one('select 1 from customers where phone = $1', [phone])) fail('That phone number already has an account. Please log in instead.');
   let row: { id: string } | null = null;
   try {
     row = await one<{ id: string }>(
       `insert into customers (full_name, phone, email, password_hash, consent_at) values ($1,$2,$3,$4, now())
-       on conflict (phone) do nothing returning id`, [name, phone, email, hash]);
+       returning id`, [name, phone, email, hash]);
   } catch (e) {
-    if ((e as { code?: string }).code === '23505') fail('That email address already has an account. Please log in instead.');
+    if ((e as { code?: string }).code === '23505') fail('That email address or phone number already has an account. Please log in instead.');
     throw e;
   }
-  if (!row) fail('That phone number already has an account. Please log in instead.');
+  if (!row) fail('Something went wrong. Please try again.');
+  await sendVerifyEmail(row!.id).catch((e) => console.warn('[verify] send failed', String(e)));
   await afterSignIn(row!.id, form, next);
 }
 

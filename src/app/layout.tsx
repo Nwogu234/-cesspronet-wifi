@@ -4,8 +4,12 @@ import path from 'node:path';
 import './globals.css';
 import { currentCustomer } from '@/lib/auth';
 import { SiteFooter, SiteNav } from './site-nav';
+import { RegisterSW } from './pwa';
 
-export const metadata: Metadata = { title: 'Cesspro Networks', description: 'Internet, networks, CCTV and solar for hotels, lodges, homes and businesses in Nigeria.' };
+export const metadata: Metadata = {
+  title: 'Cesspro Networks', description: 'Internet, networks, CCTV and solar for hotels, lodges, homes and businesses in Nigeria.',
+  appleWebApp: { capable: true, title: 'Cesspro WiFi', statusBarStyle: 'default' },
+};
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#000080' };
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +24,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <SiteNav logo={LOGO} loggedIn={Boolean(customer)} />
         <main>{children}</main>
         <SiteFooter />
+        <RegisterSW />
       </body>
     </html>
   );

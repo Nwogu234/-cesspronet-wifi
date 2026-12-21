@@ -51,10 +51,10 @@ async function log(orderId: string, channel: string, destination: string, r: Res
 }
 
 /** Send the code to the customer. The code is always shown on screen too, so a failure here never loses a sale. */
-export async function deliverCode(o: { orderId: string; codeId: string; code: string; password: string | null; plan: string; lodge: string; phone: string; email: string | null }) {
+export async function deliverCode(o: { orderId: string; codeId: string; code: string; password: string | null; plan: string; lodge: string; phone: string | null; email: string | null }) {
   let sent = false;
   const shown = o.password ? `${o.code} (password ${o.password})` : o.code;
-  if (process.env.WHATSAPP_TOKEN) {
+  if (process.env.WHATSAPP_TOKEN && o.phone) {
     const r = await whatsappTemplate(o.phone, [shown, o.plan, o.lodge]);
     await log(o.orderId, 'whatsapp', o.phone, r);
     sent ||= r.ok;

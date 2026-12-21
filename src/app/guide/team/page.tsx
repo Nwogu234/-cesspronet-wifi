@@ -66,6 +66,17 @@ export default function TeamGuide() {
         <h3>6. Codes to disable</h3>
         <p>When you revoke a code here, the site stops showing it as valid but <strong>cannot switch it off on the router yet</strong>. It goes on this list. Disable or remove it in the router&apos;s User Manager, then tick it done.</p>
       </div>
+      <div className="card">
+        <h3>8. Customers and forgotten passwords</h3>
+        <p>Every customer signs up with an email; a phone number is optional. We email them a link to confirm the address.</p>
+        <p><strong>Forgot your password?</strong> on the log in page emails them a reset link that works once, for 1 hour. A new password logs out every other phone on that account. <strong>Customers</strong> in the admin finds anyone by name, email or phone.</p>
+      </div>
+      <div className="card">
+        <h3>7. Notices and alerts</h3>
+        <p>Tell customers about <strong>maintenance</strong>, an <strong>outage</strong>, an <strong>offer</strong> or general news, for one lodge or all of them. Each notice can show as a banner on the WiFi pages between the times you choose, be sent to phones as a notification and by email (now or at a set time), or any mix. Press <strong>End now</strong> when the work is finished.</p>
+        <p>Customers turn alerts on from their receipt or My plan. Customers who gave an email address get the same by email, with an unsubscribe link in every email. The site also sends <strong>plan reminders</strong> by itself: before a plan runs out, when it has ended, and buy-again reminders 2 days, 1 week and 2 weeks later (only to people who accepted offers). You can switch the reminders off on the same page.</p>
+        <p>A notification reaches a phone only when it has internet. During an outage at a lodge, customers see it on mobile data. iPhones only get notifications if the customer adds the site to the home screen first; the site shows them how.</p>
+      </div>
 
       <h2 id="setup">One-time router setup</h2>
       <p className="muted">Do one router at a time, smallest lodge first, at a quiet hour. Take a backup before any change.</p>

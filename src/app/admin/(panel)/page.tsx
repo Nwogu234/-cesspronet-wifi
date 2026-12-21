@@ -1,62 +1,73 @@
 import Link from 'next/link';
 import { one, q } from '@/lib/db';
 import { naira } from '@/lib/format';
-import { expireBatch } from '../actions';
 
-export default async function Stock() {
-  const stock = await q<{ plan_id: string; lodge_name: string; plan_name: string; active: boolean; low_stock_threshold: number; available: string; held: string; sold: string; dead: string }>(
-    'select * from plan_stock order by lodge_name, plan_name');
-  const today = await one<{ n: string; total: string | null }>(
-    `select count(*) n, sum(amount_kobo) total from orders
-      where status = 'fulfilled' and (paid_at at time zone 'Africa/Lagos')::date = (now() at time zone 'Africa/Lagos')::date`);
-  const refunds = await one<{ n: string }>(`select count(*) n from orders where status = 'refund_needed'`);
-  const todo = await one<{ n: string }>('select count(*) n from disable_tasks where done_at is null');
-  const batches = await q<{ lodge_id: string; lodge_name: string; batch: string; unused: string; total: string }>(
-    `select c.lodge_id, l.name lodge_name, c.batch, count(*) filter (where c.state = 'unused') unused, count(*) total
-       from codes c join lodges l on l.id = c.lodge_id group by c.lodge_id, l.name, c.batch
-      having count(*) filter (where c.state = 'unused') > 0 order by l.name, c.batch`);
+const n = (v: unknown) => Number(v ?? 0);
+
+export default async function Dashboard() {
+  const [today, week, days, stock, refunds, disable, leads, jobs, notices, alerts, customers] = await Promise.all([
+    one<{ n: string; total: string | null }>(`select count(*) n, sum(amount_kobo) total from orders
+      where status = 'fulfilled' and (paid_at at time zone 'Africa/Lagos')::date = (now() at time zone 'Africa/Lagos')::date`),
+    one<{ n: string; total: string | null }>(`select count(*) n, sum(amount_kobo) total from orders
+      where status = 'fulfilled' and paid_at > now() - interval '7 days'`),
+    q<{ day: string; total: string }>(`select to_char(d, 'Dy') as day, coalesce(sum(o.amount_kobo), 0) total
+      from generate_series((now() at time zone 'Africa/Lagos')::date - 6, (now() at time zone 'Africa/Lagos')::date, interval '1 day') d
+      left join orders o on o.status = 'fulfilled' and (o.paid_at at time zone 'Africa/Lagos')::date = d::date
+      group by d order by d`),
+    q<{ lodge_name: string; plan_name: string; available: string; low_stock_threshold: number }>(
+      `select lodge_name, plan_name, available, low_stock_threshold from plan_stock where active and available <= low_stock_threshold order by available, lodge_name limit 8`),
+    one<{ n: string }>(`select count(*) n from orders where status = 'refund_needed'`),
+    one<{ n: string }>(`select count(*) n from disable_tasks where done_at is null`),
+    one<{ n: string }>(`select count(*) n from service_leads where status = 'new'`).catch(() => null),
+    one<{ n: string }>(`select count(*) n from service_jobs where status in ('planned','scheduled','in_progress')`).catch(() => null),
+    one<{ n: string }>(`select count(*) n from notices where show_on_site and ended_at is null and starts_at <= now() and (ends_at is null or ends_at > now())`),
+    one<{ n: string }>(`select count(*) n from push_subscriptions`),
+    one<{ n: string; week: string }>(`select count(*) n, count(*) filter (where created_at > now() - interval '7 days') week from customers`),
+  ]);
+  const max = Math.max(1, ...days.map((d) => n(d.total)));
+  const attention = [
+    n(refunds?.n) > 0 && { text: `${refunds!.n} paid order${n(refunds!.n) === 1 ? '' : 's'} need a refund`, href: '/admin/sales', tag: 'bad' },
+    n(disable?.n) > 0 && { text: `${disable!.n} code${n(disable!.n) === 1 ? '' : 's'} to switch off on the routers`, href: '/admin/disable', tag: 'warn' },
+    ...stock.map((s) => ({ text: `${s.lodge_name} · ${s.plan_name}: ${n(s.available) === 0 ? 'sold out' : `${s.available} code${n(s.available) === 1 ? '' : 's'} left`}`, href: '/admin/upload', tag: n(s.available) === 0 ? 'bad' : 'warn' })),
+    n(leads?.n) > 0 && { text: `${leads!.n} new service lead${n(leads!.n) === 1 ? '' : 's'}`, href: '/admin/leads', tag: '' },
+  ].filter(Boolean) as { text: string; href: string; tag: string }[];
+
   return (
     <>
-      <h1>Stock</h1>
-      <div className="grid">
-        <div className="card stat"><div className="muted">Sales today</div><div className="price">{naira(Number(today?.total ?? 0))}</div><div className="muted">{today?.n ?? 0} codes sold</div></div>
-        <div className="card stat"><div className="muted">Refunds waiting</div><div className="price">{refunds?.n ?? 0}</div><Link href="/admin/sales">See sales</Link></div>
-        <div className="card stat"><div className="muted">Codes to disable on routers</div><div className="price">{todo?.n ?? 0}</div><Link href="/admin/disable">See list</Link></div>
+      <div className="dash-head">
+        <div><p className="eyebrow">Dashboard</p><h1>Good to see you.</h1></div>
+        <div className="dash-actions">
+          <Link className="btn sm" href="/admin/upload">Upload codes</Link>
+          <Link className="btn alt sm" href="/admin/notices#new">New notice</Link>
+        </div>
       </div>
-      <h2>Codes per lodge and plan</h2>
-      <div className="scroll"><table>
-        <thead><tr><th>Lodge</th><th>Plan</th><th>Available</th><th>In checkout</th><th>Sold</th><th>Dead</th><th></th></tr></thead>
-        <tbody>
-          {stock.map((s) => {
-            const a = Number(s.available);
-            return (
-              <tr key={s.plan_id}>
-                <td>{s.lodge_name}</td><td>{s.plan_name}{!s.active && <> <span className="tag">off</span></>}</td>
-                <td><strong>{a}</strong></td><td>{s.held}</td><td>{s.sold}</td><td>{s.dead}</td>
-                <td>{a === 0 ? <span className="tag bad">Sold out</span> : a <= s.low_stock_threshold ? <span className="tag warn">Low, upload more</span> : <span className="tag ok">OK</span>}</td>
-              </tr>
-            );
-          })}
-          {stock.length === 0 && <tr><td colSpan={7}>No plans yet. Add lodges and plans under Plans.</td></tr>}
-        </tbody>
-      </table></div>
-      <h2>Batches with unused codes</h2>
-      <p className="muted">If a batch is no longer valid on the router, retire it so its codes are never sold.</p>
-      <div className="scroll"><table>
-        <thead><tr><th>Lodge</th><th>Batch</th><th>Unused</th><th>Total</th><th></th></tr></thead>
-        <tbody>
-          {batches.map((b) => (
-            <tr key={b.lodge_id + b.batch}>
-              <td>{b.lodge_name}</td><td>{b.batch}</td><td>{b.unused}</td><td>{b.total}</td>
-              <td><form action={expireBatch} className="inline">
-                <input type="hidden" name="lodge_id" value={b.lodge_id} /><input type="hidden" name="batch" value={b.batch} />
-                <button className="alt sm">Retire unused</button>
-              </form></td>
-            </tr>
-          ))}
-          {batches.length === 0 && <tr><td colSpan={5}>No unused codes.</td></tr>}
-        </tbody>
-      </table></div>
+      <div className="kpis">
+        <div className="card kpi"><div className="muted">Sales today</div><div className="price">{naira(n(today?.total))}</div><div className="muted">{n(today?.n)} plans sold</div></div>
+        <div className="card kpi"><div className="muted">Last 7 days</div><div className="price">{naira(n(week?.total))}</div><div className="muted">{n(week?.n)} plans sold</div></div>
+        <div className="card kpi"><div className="muted">Customers</div><div className="price">{n(customers?.n)}</div><div className="muted">{n(customers?.week)} new this week</div></div>
+        <div className="card kpi"><div className="muted">Phones with alerts on</div><div className="price">{n(alerts?.n)}</div><div className="muted">{n(notices?.n)} notice{n(notices?.n) === 1 ? '' : 's'} showing</div></div>
+      </div>
+      <div className="dash-grid">
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>Sales, last 7 days</h2>
+          <div className="bars">
+            {days.map((d, i) => (
+              <div className="bar" key={i} title={naira(n(d.total))}>
+                <div className="bar-fill" style={{ height: `${Math.max(2, (n(d.total) / max) * 100)}%` }} />
+                <div className="bar-label">{d.day}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>Needs attention</h2>
+          {attention.length === 0 && <p className="muted">All clear.</p>}
+          <ul className="attn">
+            {attention.map((a, i) => <li key={i}><Link href={a.href}><span className={`dot ${a.tag}`} />{a.text}</Link></li>)}
+          </ul>
+          {n(jobs?.n) > 0 && <p className="muted" style={{ marginBottom: 0 }}>{jobs!.n} service job{n(jobs!.n) === 1 ? '' : 's'} open. <Link href="/admin/jobs">See jobs</Link></p>}
+        </div>
+      </div>
     </>
   );
 }

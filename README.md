@@ -90,6 +90,21 @@ In the router's hotspot `login.html`, add:
 
 `/admin/lodges` (owner only) adds, edits, switches off and deletes lodges. One lodge is one router. A lodge with sales can only be switched off, so sales history is kept. Setting a lodge's **router login page address** (for example `http://10.5.50.1/login`) turns on two buttons for guests: "I already have a code" on the plans page and "Connect now" on the receipt, which opens the router login with the code filled in. Run `db/migrations/0002_lodge_login_url.sql` after `0001`.
 
+### Notices, phone alerts and plan reminders
+
+`/admin/notices` posts maintenance, outage, offer and news notices for one lodge or all. A notice shows as a banner on `/wifi`, the lodge page and My plan between its start and end times, and can be sent as a web push notification and/or email (Resend) now or at a set time. Customers turn alerts on from the receipt or My plan (iPhone: after Add to Home Screen). The site sends plan reminders by itself, by push and by email to customers with an email address (each email has a one-click unsubscribe; customers can also change this on My plan): ending soon, ended, and buy-again at 2, 7 and 14 days (buy-again only to people who accepted offers). A plan counts from purchase until router sync (Plan A) reports real usage.
+
+Setup:
+
+1. `npx web-push generate-vapid-keys`, then set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` in Vercel. Keep the keys forever.
+2. For email: `RESEND_API_KEY` and `EMAIL_FROM` (an address on a domain verified in Resend).
+3. Set `CRON_SECRET` in Vercel. Vercel Cron calls `/api/cron/notify` once a day (all the Hobby plan allows).
+4. For reminders on time, add `SITE_URL` and the same `CRON_SECRET` as GitHub Actions secrets. `.github/workflows/notify.yml` then calls it every 15 minutes.
+
+### Customer accounts: email confirmation and forgotten passwords
+
+Email is required at sign-up; phone is optional (migration `0010`). Customers log in with either. Sign-up and adding or changing an email send a confirmation link (72 h); only confirmed addresses get notice and reminder emails. `/forgot` emails a 1-hour, single-use reset link to the account's email (opening it also confirms the email); tokens are stored only as SHA-256 hashes, at most 3 an hour. Setting a new password signs out older logins. `/admin/customers` searches customers. Migration `0009_account_security.sql`.
+
 ### Branding
 
 `public/logo.png` shows in the top bar, `public/logo-white.png` on the dark banner, and `src/app/icon.png` is the browser icon.

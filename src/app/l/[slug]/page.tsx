@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { one, q } from '@/lib/db';
 import { naira, serviceFeeKobo } from '@/lib/format';
 import { buy } from '../../actions';
+import { Notices } from '../../notices';
+import { InstallPrompt } from '../../pwa';
 
 const MESSAGES: Record<string, string> = {
   out_of_stock: 'Sorry, that plan just sold out at this lodge. Please pick another plan.',
@@ -34,6 +36,8 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
             : <Link className="btn alt" href="/help#have-code">I already have a code</Link>}
         </div>
       </section>
+      <InstallPrompt />
+      <Notices lodgeIds={[lodge.id]} />
       {e && MESSAGES[e] && <div className="note bad">{MESSAGES[e]}</div>}
       <h2 id="plans">Choose your plan</h2>
       {plans.length === 0 && <div className="note warn">No plans are on sale here yet.</div>}

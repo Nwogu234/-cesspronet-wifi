@@ -18,7 +18,7 @@ export default function HowItWorks() {
       <h2>How to get online</h2>
       <ol className="steps">
         <li><strong>Join the WiFi</strong><span>Connect to the Cesspro Networks WiFi at your lodge. A login page opens by itself.</span></li>
-        <li><strong>Tap Buy a WiFi plan</strong><span>Our shop opens free of charge. Create your account with your name and phone number. It takes 20 seconds.</span></li>
+        <li><strong>Tap Buy a WiFi plan</strong><span>Our shop opens free of charge. Create your account with your name and email. It takes 20 seconds.</span></li>
         <li><strong>Pick a plan and pay</strong><span>Choose hours, days, weeks or a month. Pay safely with card, bank transfer or USSD through Paystack.</span></li>
         <li><strong>Connect</strong><span>Your WiFi code appears straight away. Tap Connect now, or type the code on the login page.</span></li>
       </ol>
@@ -28,7 +28,7 @@ export default function HowItWorks() {
         <div className="card"><h3>Your code is saved</h3><p className="muted">Lost it? Log in and open <Link href="/my-plan">My plan</Link>. Every code and receipt you have bought is there.</p></div>
         <div className="card"><h3>One lodge, one code</h3><p className="muted">A code works only at the lodge you bought it for. Check the lodge name before you pay.</p></div>
         <div className="card"><h3>Devices</h3><p className="muted">Each plan shows how many phones or laptops can use it. A one-device plan will not work on a second phone.</p></div>
-        <div className="card"><h3>Easy log in</h3><p className="muted">Next time, log in with your phone number or your email, whichever you remember.</p></div>
+        <div className="card"><h3>Easy log in</h3><p className="muted">Next time, log in with your email, or your phone number if you added one.</p></div>
       </div>
 
       <h2>Questions</h2>

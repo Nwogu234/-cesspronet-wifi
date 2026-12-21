@@ -39,7 +39,7 @@ export async function uploadCodes(form: FormData) {
   if (rows.length > 5000) redirect('/admin/upload?e=' + encodeURIComponent('Too many rows. Upload at most 5,000 at a time.'));
   await one('select import_codes($1::jsonb, $2, $3)', [JSON.stringify(rows), admin.id, source]);
   const batch = await one<{ id: string }>('select id from import_batches where uploaded_by = $1 order by created_at desc limit 1', [admin.id]);
-  revalidatePath('/admin');
+  revalidatePath('/admin/stock');
   redirect(`/admin/upload?report=${batch!.id}`);
 }
 
@@ -200,5 +200,5 @@ export async function expireBatch(form: FormData) {
     await q(`update codes set state = 'expired_stock', held_until = null, order_id = null
               where lodge_id = $1 and batch = $2 and state = 'unused'`, [lodge, batch]);
   }
-  redirect('/admin');
+  redirect('/admin/stock');
 }
