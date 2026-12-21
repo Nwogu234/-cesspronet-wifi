@@ -18,6 +18,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
       </form>
       <p className="muted">New here? <Link href={`/register?next=${encodeURIComponent(next)}`}>Create an account</Link></p>
       <p className="muted">Forgot your password? Message support from the <Link href="/help">Help page</Link>.</p>
+      <p className="muted">Cesspro staff? <Link href="/admin/login">Admin log in</Link></p>
     </div>
   );
 }
