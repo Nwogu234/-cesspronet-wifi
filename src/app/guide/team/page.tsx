@@ -93,10 +93,10 @@ add dst-host=*.paystack.co comment=paystack`}</code></pre>
       <h2 id="paystack">Paystack</h2>
       <div className="card">
         <p>1. Open a Paystack business account for Cesspro Networks and complete verification, so live payments and payouts to the bank account are enabled.</p>
-        <p>2. In Paystack, Settings, API Keys and Webhooks, copy the <strong>test secret key</strong> first.</p>
-        <p>3. In Vercel, project settings, Environment Variables, set <code>PAYSTACK_SECRET_KEY</code> to that key and <code>PAYMENT_MODE</code> to <code>paystack</code>. Redeploy.</p>
-        <p>4. Back in Paystack, set the Webhook URL to <code>https://cesspronet-wifi.vercel.app/api/paystack/webhook</code>.</p>
-        <p>5. Make a test purchase with a Paystack test card. When it works, swap in the <strong>live secret key</strong>.</p>
+        <p>2. In Paystack, open Developers, API configuration, and switch to <strong>Test</strong>. Create a restricted key with Transactions set to read and write, and copy it. Copy the <strong>webhook signing secret</strong> too.</p>
+        <p>3. In Vercel, project settings, Environment Variables, set <code>PAYSTACK_SECRET_KEY</code> to the key, <code>PAYSTACK_WEBHOOK_SECRET</code> to the signing secret, and <code>PAYMENT_MODE</code> to <code>paystack</code>. Redeploy.</p>
+        <p>4. Back in Paystack, Developers, Webhooks, set the test webhook URL to <code>https://cesspronet-wifi.vercel.app/api/paystack/webhook</code>.</p>
+        <p>5. Make a test purchase with a Paystack test card. When it works, repeat steps 2 to 4 on the <strong>Live</strong> tab with the live key and live signing secret.</p>
         <p className="muted">Never send a secret key by chat or email. Paste it straight into Vercel.</p>
       </div>
       <div className="card">

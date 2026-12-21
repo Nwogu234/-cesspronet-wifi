@@ -5,7 +5,7 @@ import { paymentMode, validWebhookSignature } from '@/lib/paystack';
 export async function POST(req: NextRequest) {
   if (paymentMode() !== 'paystack') return NextResponse.json({ ok: false }, { status: 404 });
   const raw = await req.text();
-  if (!validWebhookSignature(raw, req.headers.get('x-paystack-signature'))) {
+  if (!validWebhookSignature(raw, { modern: req.headers.get('paystack-signature'), legacy: req.headers.get('x-paystack-signature') })) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
   let event: { event?: string; data?: { reference?: string } };

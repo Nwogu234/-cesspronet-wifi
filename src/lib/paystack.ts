@@ -61,10 +61,31 @@ export async function verifyPayment(reference: string): Promise<Verified> {
   };
 }
 
-export function validWebhookSignature(rawBody: string, signature: string | null): boolean {
-  if (!signature) return false;
-  const expected = crypto.createHmac('sha512', key()).update(rawBody).digest('hex');
-  const a = Buffer.from(expected);
-  const b = Buffer.from(signature);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+function sameHex(a: string, b: string): boolean {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+/**
+ * Paystack signs webhooks in two ways. We accept either:
+ *  - New: header "Paystack-Signature: t=<unix seconds>,v1=<key id>:<hex>", HMAC-SHA512 of "<t>.<raw body>"
+ *    keyed with the webhook signing secret (PAYSTACK_WEBHOOK_SECRET, starts whsec_). Rejected if older than 5 minutes.
+ *  - Legacy: header "x-paystack-signature", HMAC-SHA512 of the raw body keyed with the secret key.
+ * Either way, settle() still asks Paystack directly before any code is released.
+ */
+export function validWebhookSignature(rawBody: string, headers: { modern: string | null; legacy: string | null }, nowMs = Date.now()): boolean {
+  const whsec = process.env.PAYSTACK_WEBHOOK_SECRET;
+  if (whsec && headers.modern) {
+    const parts = headers.modern.split(',').map((x) => x.trim());
+    const t = parts.find((x) => x.startsWith('t='))?.slice(2) ?? '';
+    if (!/^\d+$/.test(t) || Math.abs(nowMs / 1000 - Number(t)) > 300) return false;
+    const expected = crypto.createHmac('sha512', whsec).update(`${t}.${rawBody}`).digest('hex');
+    return parts.filter((x) => x.startsWith('v1=')).some((x) => {
+      const v = x.slice(3);
+      return sameHex(expected, v.includes(':') ? v.slice(v.indexOf(':') + 1) : v);
+    });
+  }
+  const sk = process.env.PAYSTACK_SECRET_KEY;
+  if (sk && headers.legacy) return sameHex(crypto.createHmac('sha512', sk).update(rawBody).digest('hex'), headers.legacy);
+  return false;
 }
