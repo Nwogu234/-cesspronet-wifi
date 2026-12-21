@@ -52,7 +52,7 @@ export default async function Lodges({ searchParams }: { searchParams: Promise<{
           <h2>Add a lodge</h2>
           <form action={saveLodge} className="card">
             <div className="row">
-              <div><label>Lodge name</label><input name="name" required placeholder="Pink Lodge" /></div>
+              <div><label>Lodge name</label><input name="name" required placeholder="OKC Lodge" /></div>
               <div><label>Router name (identity)</label><input name="router_identity" placeholder="PINK LODGE ROUTER" /></div>
               <div><label>Router login page address</label><input name="hotspot_login_url" placeholder="http://10.5.50.1/login" /></div>
             </div>
