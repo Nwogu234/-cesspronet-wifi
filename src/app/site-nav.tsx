@@ -40,7 +40,8 @@ export function SiteNav({ logo, loggedIn }: { logo: string | null; loggedIn: boo
         </Link>
         <nav id="site-menu" className="menu">
           {items.map((i) =>
-            i.href.startsWith('/') ? <Link key={i.href} href={i.href} onClick={() => setOpen(false)}>{i.label}</Link>
+            // Log out must be a plain link: Next.js prefetches <Link>s it can see, and prefetching /logout signs the customer out.
+            i.href.startsWith('/') && i.href !== '/logout' ? <Link key={i.href} href={i.href} onClick={() => setOpen(false)}>{i.label}</Link>
               : <a key={i.href} href={i.href} onClick={() => setOpen(false)}>{i.label}</a>)}
         </nav>
         <button type="button" className="burger" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} aria-controls="site-menu" onClick={() => setOpen(!open)}>
