@@ -28,12 +28,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <Link href="/">Plans</Link>
               <Link href="/my-plan">My plan</Link>
               <Link href="/how-it-works">How it works</Link>
+              <Link href="/services">Services</Link>
               {customer ? <a href="/logout">Log out</a> : <Link href="/login">Log in</Link>}
             </nav>
           </div>
         </header>
         <main>{children}</main>
-        <footer className="foot">© {new Date().getFullYear()} Cesspro Networks · <Link href="/privacy">Privacy</Link> · <Link href="/how-it-works">How it works</Link> · <Link href="/help">Help</Link></footer>
+        <footer className="foot">© {new Date().getFullYear()} Cesspro Networks · <Link href="/privacy">Privacy</Link> · <Link href="/how-it-works">How it works</Link> · <Link href="/help">Help</Link> · <Link href="/services">Our services</Link></footer>
       </body>
     </html>
   );
