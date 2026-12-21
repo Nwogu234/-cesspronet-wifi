@@ -127,3 +127,26 @@ body:has(.svc) footer.foot { margin-top:0; }
   .s-split { margin-top:90px; }
 }
 @media (prefers-reduced-motion:reduce) { .s-hero .bg { animation:none; } .s-tile img { transition:none; } }
+
+/* quote form */
+.s-quote { padding:40px 0; }
+.q-form { max-width:640px !important; margin:34px auto 0; text-align:left; display:grid; gap:12px; }
+.q-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.q-form input, .q-form textarea { background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.22); color:#fff; border-radius:14px; padding:15px 16px; font-size:1rem;
+  backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); }
+.q-form input::placeholder, .q-form textarea::placeholder { color:rgba(255,255,255,.6); }
+.q-form input:focus, .q-form textarea:focus { border-color:#7ab8ff; box-shadow:0 0 0 4px rgba(122,184,255,.25); background:rgba(255,255,255,.14); }
+.q-form textarea { min-height:110px; font-family:inherit; }
+.q-form fieldset { border:0; padding:4px 0; margin:0; display:flex; flex-wrap:wrap; gap:8px; }
+.q-form legend { color:rgba(255,255,255,.8); font-size:.92rem; margin-bottom:10px; padding:0; }
+.q-form fieldset label { margin:0; display:inline-flex; cursor:pointer; color:#fff; font-size:.9rem; }
+.q-form fieldset input { position:absolute; opacity:0; width:1px; height:1px; }
+.q-form fieldset span { padding:9px 15px; border-radius:980px; background:rgba(255,255,255,.1); box-shadow:inset 0 0 0 1px rgba(255,255,255,.24); transition:background .15s; }
+.q-form fieldset input:checked + span { background:var(--blue); box-shadow:none; }
+.q-form fieldset input:focus-visible + span { box-shadow:0 0 0 3px rgba(122,184,255,.6); }
+.q-form button { justify-self:center; padding:14px 34px; font-size:1.05rem; margin-top:6px; }
+.q-hp { position:absolute !important; left:-9999px; }
+.q-err { background:rgba(215,0,21,.25); padding:12px 16px; border-radius:14px; margin:0 !important; }
+.q-done { max-width:520px !important; margin:30px auto 0; padding:22px 24px; border-radius:20px; background:rgba(255,255,255,.12); box-shadow:inset 0 0 0 1px rgba(255,255,255,.22); font-size:1.05rem; color:rgba(255,255,255,.86); }
+.q-done b { display:block; color:#fff; font-size:1.2rem; margin-bottom:4px; }
+@media (max-width:640px) { .q-row { grid-template-columns:1fr; } }

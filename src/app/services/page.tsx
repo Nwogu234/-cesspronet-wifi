@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import './services.css';
+import { SERVICE_OPTIONS } from '@/lib/services';
+import { requestQuote } from './actions';
 
 export const metadata: Metadata = {
   title: 'Cesspro Networks · Internet, networks, CCTV and solar',
@@ -27,7 +29,8 @@ const SERVICES = [
   { img: 'home', kicker: 'Homes and offices', name: 'The same care, at any size.', line: 'From a single flat to a full office floor, we plan it, install it and support it.' },
 ];
 
-export default function Services() {
+export default async function Services({ searchParams }: { searchParams: Promise<{ sent?: string; e?: string }> }) {
+  const sp = await searchParams;
   const c = contact();
   return (
     <div className="svc">
@@ -128,15 +131,39 @@ export default function Services() {
         <div className="shade" />
         <div className="in c">
           <h2>Tell us about your project.</h2>
-          <p>Hotel, lodge, home or office. Internet, CCTV, solar or materials. We will come back with a plan and a price.</p>
-          {c.any ? (
+          <p>Hotel, lodge, home or office. Internet, CCTV, solar or materials. Leave your details and we will call you with a plan and a price.</p>
+          {sp.sent ? (
+            <div className="q-done">
+              <b>Thank you. We have your request.</b>
+              We will call you on the number you gave us to talk about your project.
+            </div>
+          ) : (
+            <form action={requestQuote} className="q-form">
+              {sp.e && <p className="q-err">{sp.e}</p>}
+              <div className="q-row">
+                <input name="name" required placeholder="Your name" autoComplete="name" />
+                <input name="phone" required placeholder="Phone number" inputMode="tel" autoComplete="tel" />
+              </div>
+              <div className="q-row">
+                <input name="email" type="email" placeholder="Email (optional)" autoComplete="email" />
+                <input name="organisation" placeholder="Hotel, lodge or business (optional)" />
+              </div>
+              <input name="location" placeholder="Where is the project? Area and city" />
+              <fieldset>
+                <legend>What do you need?</legend>
+                {SERVICE_OPTIONS.map((o) => <label key={o}><input type="checkbox" name="services" value={o} /><span>{o}</span></label>)}
+              </fieldset>
+              <textarea name="message" placeholder="Tell us a little about the building and what you want done" />
+              <input name="website" tabIndex={-1} autoComplete="off" className="q-hp" aria-hidden="true" />
+              <button>Request a quote</button>
+            </form>
+          )}
+          {c.any && (
             <div className="cta">
-              {c.wa && <a className="btn" href={`https://wa.me/${c.wa}?text=${encodeURIComponent('Hello Cesspro Networks, I would like a quote for ')}`}>Chat on WhatsApp</a>}
+              {c.wa && <a className="btn ghost" href={`https://wa.me/${c.wa}?text=${encodeURIComponent('Hello Cesspro Networks, I would like a quote for ')}`}>Chat on WhatsApp</a>}
               {c.phone && <a className="btn ghost" href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>Call {c.phone}</a>}
               {c.email && <a className="btn ghost" href={`mailto:${c.email}?subject=${encodeURIComponent('Quote request')}`}>Email us</a>}
             </div>
-          ) : (
-            <p className="soon">Contact details are coming soon.</p>
           )}
         </div>
       </section>

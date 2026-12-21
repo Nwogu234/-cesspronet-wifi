@@ -1,0 +1,35 @@
+'use server';
+import { redirect } from 'next/navigation';
+import { one, q } from '@/lib/db';
+import { normalisePhone, str } from '@/lib/format';
+import { alertAdmins } from '@/lib/notify';
+import { SERVICE_OPTIONS } from '@/lib/services';
+
+const back = (m: string) => redirect('/services?e=' + encodeURIComponent(m) + '#quote');
+
+/** Public quote form on /services. Saves a lead for the admin Leads page. */
+export async function requestQuote(form: FormData) {
+  // Bots fill every field, people never see this one.
+  if (str(form, 'website')) redirect('/services?sent=1#quote');
+  const name = str(form, 'name').slice(0, 120);
+  const phone = normalisePhone(str(form, 'phone'));
+  const email = str(form, 'email').toLowerCase().slice(0, 200) || null;
+  const organisation = str(form, 'organisation').slice(0, 160) || null;
+  const location = str(form, 'location').slice(0, 200) || null;
+  const message = str(form, 'message').slice(0, 4000) || null;
+  const services = form.getAll('services').map(String).filter((s) => (SERVICE_OPTIONS as readonly string[]).includes(s));
+  if (!name) back('Please enter your name.');
+  if (!phone) back('Please enter a phone number we can call, for example 0803 123 4567.');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) back('That email address does not look right.');
+  if (services.length === 0 && !message) back('Tell us what you need: tick a service or write a short message.');
+
+  const recent = await one<{ n: number }>(`select count(*)::int n from service_leads where phone = $1 and created_at > now() - interval '1 hour'`, [phone]);
+  if ((recent?.n ?? 0) >= 3) redirect('/services?sent=1#quote');
+
+  await q(
+    `insert into service_leads (name, phone, email, organisation, location, services, message) values ($1,$2,$3,$4,$5,$6,$7)`,
+    [name, phone, email, organisation, location, services, message]);
+  await alertAdmins('New services quote request',
+    `${name} (${phone}${email ? ', ' + email : ''})\n${organisation ?? ''} ${location ?? ''}\nServices: ${services.join(', ') || 'not ticked'}\n\n${message ?? ''}\n\nOpen /admin/leads to follow up.`);
+  redirect('/services?sent=1#quote');
+}
