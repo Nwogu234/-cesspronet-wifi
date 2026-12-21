@@ -1,16 +1,19 @@
 import { requireAdmin } from '@/lib/auth';
 import { one } from '@/lib/db';
-import { adminLogout } from '../actions';
+import { modeSql, testMode } from '@/lib/mode';
+import { adminLogout, setTestMode } from '../actions';
 import { AdminNav, type NavGroup } from './admin-nav';
 
 const count = async (sql: string) => (await one<{ n: number }>(sql).catch(() => null))?.n ?? 0;
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin();
+  const test = await testMode();
+  const T = modeSql(test);
   const [newLeads, refunds, disable] = await Promise.all([
     count(`select count(*)::int n from service_leads where status = 'new'`),
-    count(`select count(*)::int n from orders where status = 'refund_needed'`),
-    count(`select count(*)::int n from disable_tasks where done_at is null`),
+    count(`select count(*)::int n from orders where is_test = ${T} and status = 'refund_needed'`),
+    count(`select count(*)::int n from disable_tasks t join codes c on c.id = t.code_id where c.is_test = ${T} and t.done_at is null`),
   ]);
   const groups: NavGroup[] = [
     { title: 'Overview', items: [{ href: '/admin', label: 'Dashboard' }] },
@@ -41,7 +44,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="admin-shell">
       <AdminNav groups={groups} name={admin.full_name} role={admin.role === 'owner' ? 'Owner' : 'Admin'}
         logout={<form action={adminLogout}><button className="admin-logout">Log out</button></form>} />
-      <section className="admin-main">{children}</section>
+      <section className="admin-main">
+        <form action={setTestMode} className={`mode-bar${test ? ' on' : ''}`}>
+          <input type="hidden" name="on" value={test ? '0' : '1'} />
+          {test
+            ? <><strong>TEST MODE is on for your login only.</strong> You are seeing test codes and test sales, and anything you buy uses test payments. Guests are not affected. <button className="sm">Back to production</button></>
+            : <><span>Production mode. Real codes, real sales.</span> <button className="sm alt">Switch to test mode</button></>}
+        </form>
+        {children}
+      </section>
     </div>
   );
 }

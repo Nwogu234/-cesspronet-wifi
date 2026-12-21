@@ -26,11 +26,11 @@ begin
     {"code":"Q2Q2","lodge":"OKC Lodge","plan":"Day plan","batch":"PL-1"},
     {"code":"Q3Q3","lodge":"OKC Lodge","plan":"2days 6gb","batch":"PL-1","generated_on":"21/12/2026x"},
     {"code":"A7KP","lodge":"Lospino A","plan":"Day plan","batch":"LA-1"}
-  ]'::jsonb, null, 'test');
+  ]'::jsonb, null, 'test', false);
   assert (r->>'accepted')::int = 3, 'expected 3 accepted, got ' || r::text;
   assert (r->>'rejected')::int = 5, 'expected 5 rejected, got ' || r::text;
   -- re-upload of the same file: everything rejected
-  r := import_codes('[{"code":"A7KP","lodge":"OKC Lodge","plan":"2days 6gb","batch":"PL-2"}]'::jsonb, null, 'test');
+  r := import_codes('[{"code":"A7KP","lodge":"OKC Lodge","plan":"2days 6gb","batch":"PL-2"}]'::jsonb, null, 'test', false);
   assert (r->>'accepted')::int = 0, 're-upload must be rejected';
   raise notice 'PASS 1 import validation';
 end $$;
@@ -119,6 +119,32 @@ begin
   select * into s from plan_stock where plan_id = '00000000-0000-0000-0000-0000000000b1';
   assert s.available = 0 and s.sold = 1 and s.dead = 1, format('stock wrong: %s', row_to_json(s));
   raise notice 'PASS 7 revoke and stock view';
+end $$;
+
+-- 8. test mode: a test order never takes a real code, a real order never takes a test code
+do $$
+declare cust uuid; o_test uuid; o_real uuid; c uuid; r jsonb; rec record;
+        v_lodge uuid; v_plan uuid;
+begin
+  select lodge_id, plan_id, customer_id into v_lodge, v_plan, cust from orders where reference = 'REF1';
+  update codes set state = 'expired_stock', held_until = null, order_id = null where plan_id = v_plan and state in ('unused', 'held');
+  r := import_codes('[{"code":"REAL8","lodge":"OKC Lodge","plan":"2days 6gb","batch":"R8"}]'::jsonb, null, 'test', false);
+  assert (r->>'accepted')::int = 1, 'real code not accepted';
+  insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo, is_test) values ('REF8T', cust, v_lodge, v_plan, 100000, true) returning id into o_test;
+  assert hold_code(o_test, 20) is null, 'test order was given a real code';
+  select * into rec from fulfil_order('REF8T', 100000, null);
+  assert rec.status = 'refund_needed', 'test order with no test stock must not be fulfilled from real stock';
+  r := import_codes('[{"code":"TEST8","lodge":"OKC Lodge","plan":"2days 6gb","batch":"T8"}]'::jsonb, null, 'test', true);
+  assert (select is_test from codes where code = 'TEST8'), 'test upload not labelled';
+  insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo) values ('REF8R', cust, v_lodge, v_plan, 100000) returning id into o_real;
+  c := hold_code(o_real, 20);
+  assert (select code from codes where id = c) = 'REAL8', 'real order did not get the real code';
+  insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo, is_test) values ('REF8T2', cust, v_lodge, v_plan, 100000, true);
+  select * into rec from fulfil_order('REF8T2', 100000, null);
+  assert rec.status = 'fulfilled' and (select code from codes where id = rec.code_id) = 'TEST8', 'test order did not get the test code';
+  assert (select available from plan_stock_test where plan_id = v_plan) = 0 and (select sold from plan_stock_test where plan_id = v_plan) = 1, 'test stock view wrong';
+  assert (select held from plan_stock where plan_id = v_plan) = 1, 'real stock view must not count test codes';
+  raise notice 'PASS 8 test and real stock never mix';
 end $$;
 
 rollback;

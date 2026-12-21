@@ -10,7 +10,7 @@ export default async function Lodges({ searchParams }: { searchParams: Promise<{
   const owner = admin?.role === 'owner';
   const lodges = await q<Lodge>(
     `select l.*, (select count(*) from plans p where p.lodge_id = l.id) plans,
-            (select count(*) from codes c where c.lodge_id = l.id and c.state = 'unused') codes,
+            (select count(*) from codes c where c.lodge_id = l.id and c.state = 'unused' and not c.is_test) codes,
             (select count(*) from orders o where o.lodge_id = l.id) orders
        from lodges l order by l.active desc, l.name`);
   return (

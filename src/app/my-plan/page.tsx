@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireCustomer } from '@/lib/auth';
 import { naira, when } from '@/lib/format';
 import { ordersForCustomer } from '@/lib/orders';
+import { testMode } from '@/lib/mode';
 import { vapidPublicKey } from '@/lib/push';
 import { Notices } from '../notices';
 import { PushOptIn } from '../push-optin';
@@ -19,7 +20,7 @@ function left(seconds: string | null, bytes: string | null): string | null {
 export default async function MyPlan({ searchParams }: { searchParams: Promise<{ emailsaved?: string; email?: string; reset?: string }> }) {
   const sp = await searchParams;
   const customer = await requireCustomer('/my-plan');
-  const orders = await ordersForCustomer(customer.id);
+  const orders = await ordersForCustomer(customer.id, await testMode());
   const key = vapidPublicKey();
   const lodgeIds = [...new Set(orders.map((o) => o.lodge_id))];
   const prefs = await one<{ email_alerts: boolean; email_promos: boolean; email_verified_at: Date | null }>('select email_alerts, email_promos, email_verified_at from customers where id = $1', [customer.id]);

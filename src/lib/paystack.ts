@@ -12,7 +12,33 @@ export function liveKey(): boolean {
   return /^(sk|rk)_live_/.test(process.env.PAYSTACK_SECRET_KEY ?? '');
 }
 
-function key(): string {
+const TEST_KEY = /^(sk|rk)_test_/;
+
+/** The Paystack test key for staff test mode, if one is configured. Never a live key. */
+function testKey(): string | null {
+  const t = process.env.PAYSTACK_TEST_SECRET_KEY, main = process.env.PAYSTACK_SECRET_KEY;
+  if (t && TEST_KEY.test(t)) return t;
+  if (main && TEST_KEY.test(main)) return main;
+  return null;
+}
+
+/** Test orders go through Paystack test mode when a test key is set, otherwise the pretend payment page. */
+export function testPaymentsReady(): boolean {
+  return paymentMode() === 'paystack' && testKey() !== null;
+}
+
+/** How this order is paid: real Paystack, Paystack test keys, or the pretend page. */
+export function payVia(isTest: boolean): 'paystack' | 'fake' {
+  if (paymentMode() === 'fake') return 'fake';
+  return isTest && !testPaymentsReady() ? 'fake' : 'paystack';
+}
+
+function key(isTest = false): string {
+  if (isTest) {
+    const t = testKey();
+    if (!t) throw new Error('No Paystack test key is set for test mode');
+    return t;
+  }
   const k = process.env.PAYSTACK_SECRET_KEY;
   if (!k) throw new Error('PAYSTACK_SECRET_KEY is not set');
   // Safety: a live key is refused until PAYSTACK_ALLOW_LIVE=1 is set on purpose.
@@ -27,11 +53,11 @@ export function siteUrl(): string {
 }
 
 /** Returns the checkout page to send the buyer to. */
-export async function startPayment(o: { reference: string; amountKobo: number; email: string; metadata: Record<string, string> }): Promise<string> {
-  if (paymentMode() === 'fake') return `${siteUrl()}/pay/fake?reference=${encodeURIComponent(o.reference)}`;
+export async function startPayment(o: { reference: string; amountKobo: number; email: string; metadata: Record<string, string> }, isTest = false): Promise<string> {
+  if (payVia(isTest) === 'fake') return `${siteUrl()}/pay/fake?reference=${encodeURIComponent(o.reference)}`;
   const res = await fetch(`${API}/transaction/initialize`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${key()}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${key(isTest)}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       email: o.email,
       amount: o.amountKobo,
@@ -52,10 +78,10 @@ export async function startPayment(o: { reference: string; amountKobo: number; e
 export type Verified = { paid: boolean; amountKobo: number; currency: string; raw: unknown };
 
 /** Ask Paystack directly whether this reference was paid. The only source of truth for releasing a code. */
-export async function verifyPayment(reference: string): Promise<Verified> {
-  if (paymentMode() === 'fake') throw new Error('verifyPayment is not used in fake mode');
+export async function verifyPayment(reference: string, isTest = false): Promise<Verified> {
+  if (payVia(isTest) === 'fake') throw new Error('verifyPayment is not used in fake mode');
   const res = await fetch(`${API}/transaction/verify/${encodeURIComponent(reference)}`, {
-    headers: { Authorization: `Bearer ${key()}` },
+    headers: { Authorization: `Bearer ${key(isTest)}` },
     cache: 'no-store',
   });
   const body = await res.json().catch(() => null);
@@ -82,18 +108,19 @@ function sameHex(a: string, b: string): boolean {
  * Either way, settle() still asks Paystack directly before any code is released.
  */
 export function validWebhookSignature(rawBody: string, headers: { modern: string | null; legacy: string | null }, nowMs = Date.now()): boolean {
-  const whsec = process.env.PAYSTACK_WEBHOOK_SECRET;
-  if (whsec && headers.modern) {
+  const whsecs = [process.env.PAYSTACK_WEBHOOK_SECRET, process.env.PAYSTACK_TEST_WEBHOOK_SECRET].filter(Boolean) as string[];
+  if (whsecs.length && headers.modern) {
     const parts = headers.modern.split(',').map((x) => x.trim());
     const t = parts.find((x) => x.startsWith('t='))?.slice(2) ?? '';
     if (!/^\d+$/.test(t) || Math.abs(nowMs / 1000 - Number(t)) > 300) return false;
-    const expected = crypto.createHmac('sha512', whsec).update(`${t}.${rawBody}`).digest('hex');
-    return parts.filter((x) => x.startsWith('v1=')).some((x) => {
-      const v = x.slice(3);
-      return sameHex(expected, v.includes(':') ? v.slice(v.indexOf(':') + 1) : v);
+    const sigs = parts.filter((x) => x.startsWith('v1=')).map((x) => { const v = x.slice(3); return v.includes(':') ? v.slice(v.indexOf(':') + 1) : v; });
+    return whsecs.some((whsec) => {
+      const expected = crypto.createHmac('sha512', whsec).update(`${t}.${rawBody}`).digest('hex');
+      return sigs.some((v) => sameHex(expected, v));
     });
   }
-  const sk = process.env.PAYSTACK_SECRET_KEY;
-  if (sk && headers.legacy) return sameHex(crypto.createHmac('sha512', sk).update(rawBody).digest('hex'), headers.legacy);
+  // The test webhook is only a wake-up call: settle() verifies each order with the key that matches the order.
+  const sks = [process.env.PAYSTACK_SECRET_KEY, process.env.PAYSTACK_TEST_SECRET_KEY].filter(Boolean) as string[];
+  if (headers.legacy) return sks.some((sk) => sameHex(crypto.createHmac('sha512', sk).update(rawBody).digest('hex'), headers.legacy!));
   return false;
 }

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import './globals.css';
 import { currentCustomer } from '@/lib/auth';
+import { testMode } from '@/lib/mode';
 import { SiteFooter, SiteNav } from './site-nav';
 import { RegisterSW } from './pwa';
 
@@ -21,6 +22,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en">
       <body>
+        {(await testMode().catch(() => false)) && <div className="test-strip">TEST MODE (your staff login only): test codes and test payments</div>}
         <SiteNav logo={LOGO} loggedIn={Boolean(customer)} />
         <main>{children}</main>
         <SiteFooter />

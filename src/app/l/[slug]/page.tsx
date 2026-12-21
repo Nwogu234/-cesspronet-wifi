@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { one, q } from '@/lib/db';
 import { naira, serviceFeeKobo } from '@/lib/format';
+import { testMode } from '@/lib/mode';
 import { buy } from '../../actions';
 import { Notices } from '../../notices';
 import { InstallPrompt } from '../../pwa';
@@ -17,9 +18,10 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
   const { e } = await searchParams;
   const lodge = await one<{ id: string; name: string; hotspot_login_url: string | null }>('select id, name, hotspot_login_url from lodges where slug = $1 and active', [slug]);
   if (!lodge) notFound();
+  const test = await testMode();
   const plans = await q<{ id: string; name: string; price_kobo: number; duration_label: string; data_label: string | null; speed_label: string | null; devices: number; available: string }>(
     `select p.id, p.name, p.price_kobo, p.duration_label, p.data_label, p.speed_label, p.devices, s.available
-       from plans p join plan_stock s on s.plan_id = p.id
+       from plans p join ${test ? 'plan_stock_test' : 'plan_stock'} s on s.plan_id = p.id
       where p.lodge_id = $1 and p.active order by p.sort_order, p.price_kobo`, [lodge.id]);
   const fee = serviceFeeKobo();
   return (

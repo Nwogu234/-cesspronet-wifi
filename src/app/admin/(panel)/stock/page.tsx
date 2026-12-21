@@ -1,19 +1,22 @@
 import Link from 'next/link';
 import { one, q } from '@/lib/db';
 import { naira } from '@/lib/format';
+import { modeSql, testMode } from '@/lib/mode';
 import { expireBatch } from '../../actions';
 
 export default async function Stock() {
+  const test = await testMode();
+  const T = modeSql(test);
   const stock = await q<{ plan_id: string; lodge_name: string; plan_name: string; active: boolean; low_stock_threshold: number; available: string; held: string; sold: string; dead: string }>(
-    'select * from plan_stock order by lodge_name, plan_name');
+    `select * from ${test ? 'plan_stock_test' : 'plan_stock'} order by lodge_name, plan_name`);
   const today = await one<{ n: string; total: string | null }>(
     `select count(*) n, sum(amount_kobo) total from orders
-      where status = 'fulfilled' and (paid_at at time zone 'Africa/Lagos')::date = (now() at time zone 'Africa/Lagos')::date`);
-  const refunds = await one<{ n: string }>(`select count(*) n from orders where status = 'refund_needed'`);
-  const todo = await one<{ n: string }>('select count(*) n from disable_tasks where done_at is null');
+      where is_test = ${T} and status = 'fulfilled' and (paid_at at time zone 'Africa/Lagos')::date = (now() at time zone 'Africa/Lagos')::date`);
+  const refunds = await one<{ n: string }>(`select count(*) n from orders where is_test = ${T} and status = 'refund_needed'`);
+  const todo = await one<{ n: string }>(`select count(*) n from disable_tasks t join codes c on c.id = t.code_id where c.is_test = ${T} and t.done_at is null`);
   const batches = await q<{ lodge_id: string; lodge_name: string; batch: string; unused: string; total: string }>(
     `select c.lodge_id, l.name lodge_name, c.batch, count(*) filter (where c.state = 'unused') unused, count(*) total
-       from codes c join lodges l on l.id = c.lodge_id group by c.lodge_id, l.name, c.batch
+       from codes c join lodges l on l.id = c.lodge_id where c.is_test = ${T} group by c.lodge_id, l.name, c.batch
       having count(*) filter (where c.state = 'unused') > 0 order by l.name, c.batch`);
   return (
     <>
