@@ -1,6 +1,5 @@
 import { q } from '@/lib/db';
-import { currentAdmin } from '@/lib/auth';
-import { saveLodge, savePlan } from '../../actions';
+import { savePlan } from '../../actions';
 
 type Plan = { id: string; lodge_id: string; lodge_name: string; name: string; price_kobo: number; duration_label: string; duration_minutes: number | null;
   data_label: string | null; speed_label: string | null; devices: number; router_profile_name: string; device_profile_name: string | null;
@@ -22,14 +21,13 @@ function Fields({ p }: { p?: Plan }) {
         <div><label>Device profile</label><input name="device_profile_name" defaultValue={p?.device_profile_name ?? ''} placeholder="1device" /></div>
         <div><label>Warn when stock is at</label><input name="low_stock_threshold" type="number" min="0" defaultValue={p?.low_stock_threshold ?? 20} /></div>
       </div>
-      <p><label style={{ fontWeight: 400 }}><input type="checkbox" name="active" defaultChecked={p?.active ?? true} />On sale</label></p>
+      <p><label className="check"><input type="checkbox" name="active" defaultChecked={p?.active ?? true} />On sale</label></p>
     </>
   );
 }
 
 export default async function Plans({ searchParams }: { searchParams: Promise<{ e?: string; saved?: string }> }) {
   const sp = await searchParams;
-  const admin = await currentAdmin();
   const lodges = await q<{ id: string; name: string; slug: string; router_identity: string | null }>('select id, name, slug, router_identity from lodges order by name');
   const plans = await q<Plan>('select p.*, l.name lodge_name from plans p join lodges l on l.id = p.lodge_id order by l.name, p.sort_order, p.price_kobo');
   return (
@@ -53,16 +51,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
           </details>
         </div>
       ))}
-      {admin?.role === 'owner' && (
-        <>
-          <h2>Add a lodge</h2>
-          <form action={saveLodge} className="card row">
-            <div><label>Lodge name</label><input name="name" required placeholder="Pink Lodge" /></div>
-            <div><label>Router name (identity)</label><input name="router_identity" placeholder="PINK LODGE ROUTER" /></div>
-            <div><button>Add lodge</button></div>
-          </form>
-        </>
-      )}
+      {lodges.length === 0 && <div className="note warn">Add a lodge first, under Lodges.</div>}
     </>
   );
 }

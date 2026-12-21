@@ -11,16 +11,18 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
   if (!sp.choose && lodges.length === 1) redirect(`/l/${lodges[0].slug}`);
   return (
     <>
-      <h1>Which lodge are you at?</h1>
-      <p className="muted">WiFi codes only work at the lodge they are bought for.</p>
+      <section className="hero">
+        <img className="mark" src="/logo-white.png" alt="" />
+        <p className="eyebrow">Cesspro Networks</p>
+        <h1>Fast internet.<br />Right where you stay.</h1>
+        <p className="lead">Choose your lodge, pick a plan, and you are online in under a minute.</p>
+      </section>
+      <h2>Where are you staying?</h2>
       {lodges.length === 0 && <div className="note warn">No lodges are set up yet.</div>}
       <div className="grid">
-        {lodges.map((l) => (
-          <Link key={l.slug} href={`/l/${l.slug}`} className="card" style={{ textDecoration: 'none', color: 'inherit', fontWeight: 700 }}>
-            {l.name}
-          </Link>
-        ))}
+        {lodges.map((l) => <Link key={l.slug} href={`/l/${l.slug}`} className="card tile">{l.name}</Link>)}
       </div>
+      <p className="muted" style={{ marginTop: 18 }}>A WiFi code works only at the lodge it was bought for.</p>
     </>
   );
 }

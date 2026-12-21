@@ -5,8 +5,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   const sp = await searchParams;
   const next = sp.next ?? '/';
   return (
-    <div className="card" style={{ maxWidth: 420, margin: '20px auto' }}>
-      <h1>Log in</h1>
+    <div className="card narrow">
+      <h1>Welcome back.</h1>
       {sp.e && <div className="note bad">Wrong phone number or password.</div>}
       <form action={login}>
         <input type="hidden" name="next" value={next} />

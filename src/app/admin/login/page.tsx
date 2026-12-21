@@ -3,7 +3,7 @@ import { adminLogin } from '../actions';
 export default async function AdminLogin({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
   const sp = await searchParams;
   return (
-    <div className="card" style={{ maxWidth: 420, margin: '20px auto' }}>
+    <div className="card narrow">
       <h1>Admin log in</h1>
       {sp.e && <div className="note bad">Wrong email or password.</div>}
       <form action={adminLogin}>

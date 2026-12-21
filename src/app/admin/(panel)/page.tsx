@@ -19,9 +19,9 @@ export default async function Stock() {
     <>
       <h1>Stock</h1>
       <div className="grid">
-        <div className="card"><div className="muted">Sales today</div><div className="price">{naira(Number(today?.total ?? 0))}</div><div className="muted">{today?.n ?? 0} codes sold</div></div>
-        <div className="card"><div className="muted">Refunds waiting</div><div className="price">{refunds?.n ?? 0}</div><Link href="/admin/sales">See sales</Link></div>
-        <div className="card"><div className="muted">Codes to disable on routers</div><div className="price">{todo?.n ?? 0}</div><Link href="/admin/disable">See list</Link></div>
+        <div className="card stat"><div className="muted">Sales today</div><div className="price">{naira(Number(today?.total ?? 0))}</div><div className="muted">{today?.n ?? 0} codes sold</div></div>
+        <div className="card stat"><div className="muted">Refunds waiting</div><div className="price">{refunds?.n ?? 0}</div><Link href="/admin/sales">See sales</Link></div>
+        <div className="card stat"><div className="muted">Codes to disable on routers</div><div className="price">{todo?.n ?? 0}</div><Link href="/admin/disable">See list</Link></div>
       </div>
       <h2>Codes per lodge and plan</h2>
       <div className="scroll"><table>
@@ -50,7 +50,7 @@ export default async function Stock() {
               <td>{b.lodge_name}</td><td>{b.batch}</td><td>{b.unused}</td><td>{b.total}</td>
               <td><form action={expireBatch} className="inline">
                 <input type="hidden" name="lodge_id" value={b.lodge_id} /><input type="hidden" name="batch" value={b.batch} />
-                <button className="alt" style={{ padding: '4px 10px' }}>Retire unused</button>
+                <button className="alt sm">Retire unused</button>
               </form></td>
             </tr>
           ))}

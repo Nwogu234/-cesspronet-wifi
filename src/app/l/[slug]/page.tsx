@@ -13,7 +13,7 @@ const MESSAGES: Record<string, string> = {
 export default async function LodgePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ e?: string }> }) {
   const { slug } = await params;
   const { e } = await searchParams;
-  const lodge = await one<{ id: string; name: string }>('select id, name from lodges where slug = $1 and active', [slug]);
+  const lodge = await one<{ id: string; name: string; hotspot_login_url: string | null }>('select id, name, hotspot_login_url from lodges where slug = $1 and active', [slug]);
   if (!lodge) notFound();
   const plans = await q<{ id: string; name: string; price_kobo: number; duration_label: string; data_label: string | null; speed_label: string | null; devices: number; available: string }>(
     `select p.id, p.name, p.price_kobo, p.duration_label, p.data_label, p.speed_label, p.devices, s.available
@@ -21,22 +21,35 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
       where p.lodge_id = $1 and p.active order by p.sort_order, p.price_kobo`, [lodge.id]);
   return (
     <>
-      <h1>WiFi plans at {lodge.name}</h1>
-      <p className="muted">Not at {lodge.name}? <Link href="/?choose=1">Choose another lodge</Link></p>
+      <section className="hero">
+        <img className="mark" src="/logo-white.png" alt="" />
+        <p className="eyebrow">Cesspro Networks · {lodge.name}</p>
+        <h1>Get online at {lodge.name}.</h1>
+        <p className="lead">Pick a plan, pay securely, and your WiFi code appears straight away.</p>
+        <div className="actions">
+          <a className="btn" href="#plans">See plans</a>
+          {lodge.hotspot_login_url
+            ? <a className="btn alt" href={lodge.hotspot_login_url}>I already have a code</a>
+            : <Link className="btn alt" href="/help#have-code">I already have a code</Link>}
+        </div>
+      </section>
       {e && MESSAGES[e] && <div className="note bad">{MESSAGES[e]}</div>}
+      <h2 id="plans">Choose your plan</h2>
       {plans.length === 0 && <div className="note warn">No plans are on sale here yet.</div>}
       <div className="grid">
         {plans.map((p) => {
           const inStock = Number(p.available) > 0;
           return (
-            <div className="card" key={p.id}>
-              <strong>{p.name}</strong>
+            <div className="card plan" key={p.id}>
+              <div className="name">{p.name}</div>
               <div className="price">{naira(p.price_kobo)}</div>
-              <div className="muted">
-                {p.duration_label}{p.data_label ? ` · ${p.data_label}` : ''}{p.speed_label ? ` · ${p.speed_label}` : ''}
-                <br />{p.devices} device{p.devices > 1 ? 's' : ''}
-              </div>
-              <form action={buy} style={{ marginTop: 12 }}>
+              <ul className="specs">
+                <li><span>Time</span><span>{p.duration_label}</span></li>
+                <li><span>Data</span><span>{p.data_label ?? 'Unlimited'}</span></li>
+                {p.speed_label && <li><span>Speed</span><span>{p.speed_label}</span></li>}
+                <li><span>Devices</span><span>{p.devices}</span></li>
+              </ul>
+              <form action={buy}>
                 <input type="hidden" name="plan" value={p.id} />
                 <input type="hidden" name="slug" value={slug} />
                 <button disabled={!inStock}>{inStock ? 'Buy' : 'Sold out'}</button>
@@ -45,6 +58,7 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
           );
         })}
       </div>
+      <p className="muted" style={{ marginTop: 18 }}>Not at {lodge.name}? <Link href="/?choose=1">Choose another lodge</Link></p>
     </>
   );
 }

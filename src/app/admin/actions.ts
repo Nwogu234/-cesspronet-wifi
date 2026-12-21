@@ -96,14 +96,55 @@ export async function saveLodge(form: FormData) {
   await requireOwner();
   const name = str(form, 'name');
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  if (!name || !slug) redirect('/admin/plans?e=' + encodeURIComponent('Lodge name is required.'));
+  if (!name || !slug) redirect('/admin/lodges?e=' + encodeURIComponent('Lodge name is required.'));
   try {
-    await q('insert into lodges (name, slug, router_identity) values ($1,$2,$3)', [name, slug, str(form, 'router_identity') || null]);
+    await q('insert into lodges (name, slug, router_identity, hotspot_login_url) values ($1,$2,$3,$4)',
+      [name, slug, str(form, 'router_identity') || null, loginUrl(form)]);
   } catch (e) {
-    if ((e as { code?: string }).code === '23505') redirect('/admin/plans?e=' + encodeURIComponent('That lodge already exists.'));
+    if ((e as { code?: string }).code === '23505') redirect('/admin/lodges?e=' + encodeURIComponent('That lodge already exists.'));
     throw e;
   }
-  redirect('/admin/plans?saved=1');
+  redirect('/admin/lodges?saved=1');
+}
+
+function loginUrl(form: FormData): string | null {
+  const v = str(form, 'hotspot_login_url');
+  if (!v) return null;
+  if (!/^https?:\/\/[^\s?#]+$/.test(v)) redirect('/admin/lodges?e=' + encodeURIComponent('Login page address must look like http://10.5.50.1/login'));
+  return v;
+}
+
+export async function updateLodge(form: FormData) {
+  await requireOwner();
+  const id = str(form, 'id');
+  const name = str(form, 'name');
+  if (!UUID.test(id) || !name) redirect('/admin/lodges?e=' + encodeURIComponent('Lodge name is required.'));
+  try {
+    await q('update lodges set name = $2, router_identity = $3, hotspot_login_url = $4, active = $5 where id = $1',
+      [id, name, str(form, 'router_identity') || null, loginUrl(form), form.get('active') === 'on']);
+  } catch (e) {
+    if ((e as { code?: string }).code === '23505') redirect('/admin/lodges?e=' + encodeURIComponent('Another lodge already has that name.'));
+    throw e;
+  }
+  revalidatePath('/', 'layout');
+  redirect('/admin/lodges?saved=1');
+}
+
+/** Removes a lodge completely. Only allowed while it has no sales, so history is never lost. */
+export async function deleteLodge(form: FormData) {
+  await requireOwner();
+  const id = str(form, 'id');
+  if (!UUID.test(id)) redirect('/admin/lodges');
+  const sold = await one<{ n: string }>('select count(*) n from orders where lodge_id = $1', [id]);
+  if (Number(sold?.n) > 0) {
+    redirect('/admin/lodges?e=' + encodeURIComponent('This lodge has sales, so it cannot be deleted. Switch it off instead and it disappears from the site.'));
+  }
+  await q('delete from disable_tasks where code_id in (select id from codes where lodge_id = $1)', [id]);
+  await q('delete from codes where lodge_id = $1', [id]);
+  await q('delete from plans where lodge_id = $1', [id]);
+  await q('delete from lodges where id = $1', [id]);
+  revalidatePath('/', 'layout');
+  redirect('/admin/lodges?saved=1');
 }
 
 export async function revokeCode(form: FormData) {

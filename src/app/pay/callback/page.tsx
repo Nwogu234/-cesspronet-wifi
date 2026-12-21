@@ -15,11 +15,17 @@ export default async function Callback({ searchParams }: { searchParams: Promise
   if (order.status === 'fulfilled' && order.code) {
     return (
       <div className="card">
-        <h1>Payment received. Here is your WiFi code</h1>
+        <p className="eyebrow">Payment received</p>
+        <h1>Here is your WiFi code.</h1>
         <div className="code">{order.code}</div>
         {order.code_password && <p>Password: <strong>{order.code_password}</strong></p>}
+        {order.hotspot_login_url && (
+          <p style={{ textAlign: 'center', marginTop: 18 }}>
+            <a className="btn" href={`${order.hotspot_login_url}?username=${encodeURIComponent(order.code)}&password=${encodeURIComponent(order.code_password ?? order.code)}`}>Connect now</a>
+          </p>
+        )}
         <div className="note">
-          <strong>How to connect:</strong> join the CessproNet WiFi at {order.lodge_name}. When the login page opens, type this code exactly as shown (capital and small letters matter).
+          <strong>How to connect:</strong> join the Cesspro Networks WiFi at {order.lodge_name}. When the login page opens, type this code exactly as shown (capital and small letters matter).
         </div>
         <h2>Receipt</h2>
         <table><tbody>

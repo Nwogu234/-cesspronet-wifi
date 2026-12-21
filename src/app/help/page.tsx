@@ -6,10 +6,12 @@ export default function Help() {
       <div className="card">
         <h2 style={{ marginTop: 0 }}>How to connect</h2>
         <ol>
-          <li>Join the CessproNet WiFi at your lodge.</li>
+          <li>Join the Cesspro Networks WiFi at your lodge.</li>
           <li>A login page opens by itself. If it does not, open your browser and try any website.</li>
           <li>Type your code exactly as shown. Capital and small letters matter.</li>
         </ol>
+        <h2 id="have-code">I already have a code</h2>
+        <p>You do not need this site. Join the Cesspro Networks WiFi at your lodge and type your code on the login page that opens, the same as always.</p>
         <h2>My code does not work</h2>
         <ul>
           <li>Check you are at the right lodge. A code only works at the lodge it was bought for.</li>

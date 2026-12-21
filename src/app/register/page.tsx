@@ -5,8 +5,8 @@ export default async function Register({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const next = sp.next ?? '/';
   return (
-    <div className="card" style={{ maxWidth: 420, margin: '20px auto' }}>
-      <h1>Create your account</h1>
+    <div className="card narrow">
+      <h1>Create your account.</h1>
       <p className="muted">Takes 20 seconds. Your codes and receipts are saved here.</p>
       {sp.e && <div className="note bad">{sp.e}</div>}
       <form action={register}>
@@ -20,9 +20,9 @@ export default async function Register({ searchParams }: { searchParams: Promise
         <label htmlFor="password">Choose a password</label>
         <input id="password" name="password" type="password" autoComplete="new-password" minLength={6} required />
         <p>
-          <label style={{ fontWeight: 400 }}>
+          <label className="check">
             <input type="checkbox" name="consent" required />
-            I agree that CessproNet may keep my name and phone number to sell me WiFi and send my codes, as explained in the <Link href="/privacy" target="_blank">privacy notice</Link>.
+            I agree that Cesspro Networks may keep my name and phone number to sell me WiFi and send my codes, as explained in the <Link href="/privacy" target="_blank">privacy notice</Link>.
           </label>
         </p>
         <p><button>Create account</button></p>

@@ -12,7 +12,7 @@ export default async function FakePay({ searchParams }: { searchParams: Promise<
   const order = await orderByReference(reference);
   if (!order || order.customer_id !== customer.id) notFound();
   return (
-    <div className="card" style={{ maxWidth: 460, margin: '20px auto' }}>
+    <div className="card narrow">
       <h1>Pretend payment</h1>
       <p>This stands in for Paystack while the site is in test mode.</p>
       <p><strong>{order.plan_name}</strong> at {order.lodge_name}<br /><span className="price">{naira(order.amount_kobo)}</span></p>

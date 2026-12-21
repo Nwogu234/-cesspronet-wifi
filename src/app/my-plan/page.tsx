@@ -22,10 +22,10 @@ export default async function MyPlan() {
         const live = left(o.time_left_seconds, o.data_left_bytes);
         return (
           <div className="card" key={o.id}>
-            <strong>{o.plan_name}</strong> at {o.lodge_name}
+            <p className="eyebrow">{o.lodge_name}</p><strong style={{ fontSize: '1.15rem' }}>{o.plan_name}</strong>
             {o.status === 'fulfilled' && o.code ? (
               <>
-                <div className="code" style={{ margin: '10px 0', fontSize: '1.5rem' }}>{o.code}</div>
+                <div className="code sm">{o.code}</div>
                 {o.code_password && <div>Password: <strong>{o.code_password}</strong></div>}
                 {o.code_state === 'revoked' && <div className="note bad">This code has been cancelled.</div>}
               </>

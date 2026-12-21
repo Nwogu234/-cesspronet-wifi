@@ -19,7 +19,7 @@ export default async function Disable() {
               <td>{t.lodge}</td><td><strong>{t.code}</strong></td><td>{t.plan}</td><td>{t.reason}</td><td>{when(t.created_at)}</td>
               <td>{t.done_at ? <span className="tag ok">Done {when(t.done_at)}</span> : (
                 <form action={markDisabled} className="inline"><input type="hidden" name="task_id" value={t.id} />
-                  <button style={{ padding: '4px 10px' }}>Disabled on router</button></form>
+                  <button className="sm">Disabled on router</button></form>
               )}</td>
             </tr>
           ))}

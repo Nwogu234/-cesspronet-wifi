@@ -64,12 +64,12 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
                   <form action={revokeCode} className="inline">
                     <input type="hidden" name="code_id" value={o.code_id} /><input type="hidden" name="back" value="sales" />
                     <input type="hidden" name="reason" value={`order ${o.reference} cancelled`} />
-                    <button className="alt" style={{ padding: '4px 10px' }}>Revoke code</button>
+                    <button className="alt sm">Revoke code</button>
                   </form>
                 )}
                 {o.status === 'refund_needed' && admin?.role === 'owner' && (
                   <form action={markRefunded} className="inline"><input type="hidden" name="order_id" value={o.id} />
-                    <button className="alt" style={{ padding: '4px 10px' }}>I refunded this in Paystack</button></form>
+                    <button className="alt sm">I refunded this in Paystack</button></form>
                 )}
               </td>
             </tr>

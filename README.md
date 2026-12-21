@@ -51,7 +51,7 @@ node tests/e2e.mjs                                           # needs the site on
 
 ## Go live checklist
 
-1. **Database:** create a Supabase project, run `db/migrations/0001_init.sql` then `db/seed-lodges.sql` in the SQL editor.
+1. **Database:** create a Supabase project, run `db/migrations/0001_init.sql`, `db/migrations/0002_lodge_login_url.sql`, then `db/seed-lodges.sql` in the SQL editor.
 2. **Hosting:** import this repo into Vercel. Add the variables from `.env.example` under Settings > Environment Variables. `DATABASE_SSL=require`, and use Supabase's pooler connection string.
 3. **Admins:** run `scripts/create-admin.mjs` once for the owner and once for Paschal.
 4. **Plans:** in `/admin/plans`, add each lodge's real plans and prices. The plan name must match the name used in uploads.
@@ -81,7 +81,15 @@ In the router's hotspot `login.html`, add:
 <a href="https://wifi.example.com/connect?router=$(identity)">Buy a WiFi plan</a>
 ```
 
-`/connect` reads the router name and opens the right lodge. Set each lodge's router name under `/admin/plans`.
+`/connect` reads the router name and opens the right lodge. Set each lodge's router name under `/admin/lodges`.
+
+### Lodges and routers
+
+`/admin/lodges` (owner only) adds, edits, switches off and deletes lodges. One lodge is one router. A lodge with sales can only be switched off, so sales history is kept. Setting a lodge's **router login page address** (for example `http://10.5.50.1/login`) turns on two buttons for guests: "I already have a code" on the plans page and "Connect now" on the receipt, which opens the router login with the code filled in. Run `db/migrations/0002_lodge_login_url.sql` after `0001`.
+
+### Branding
+
+`public/logo.png` shows in the top bar, `public/logo-white.png` on the dark banner, and `src/app/icon.png` is the browser icon.
 
 ## Code upload format
 
