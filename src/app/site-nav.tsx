@@ -23,6 +23,7 @@ export function SiteNav({ logo, loggedIn }: { logo: string | null; loggedIn: boo
         { href: '#hotels', label: 'Hotels and lodges' },
         { href: '#sourcing', label: 'Sourcing' },
         { href: '#how', label: 'How we work' },
+        loggedIn ? { href: '/my-plan', label: 'My account' } : { href: '/login', label: 'Log in' },
         { href: '#quote', label: 'Get a quote' },
       ]
     : [
