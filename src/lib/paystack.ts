@@ -7,9 +7,17 @@ export function paymentMode(): 'paystack' | 'fake' {
   return process.env.PAYMENT_MODE === 'paystack' ? 'paystack' : 'fake';
 }
 
+/** True when the configured key would move real money. */
+export function liveKey(): boolean {
+  return /^(sk|rk)_live_/.test(process.env.PAYSTACK_SECRET_KEY ?? '');
+}
+
 function key(): string {
   const k = process.env.PAYSTACK_SECRET_KEY;
   if (!k) throw new Error('PAYSTACK_SECRET_KEY is not set');
+  // Safety: a live key is refused until PAYSTACK_ALLOW_LIVE=1 is set on purpose.
+  if (liveKey() && process.env.PAYSTACK_ALLOW_LIVE !== '1')
+    throw new Error('PAYSTACK_SECRET_KEY is a live key but PAYSTACK_ALLOW_LIVE is not 1');
   return k;
 }
 
