@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireCustomer } from '@/lib/auth';
+import { currentCustomer, requireCustomer } from '@/lib/auth';
 import { naira, when } from '@/lib/format';
 import { settle } from '@/lib/orders';
 import { vapidPublicKey } from '@/lib/push';
@@ -9,10 +9,16 @@ import { PushOptIn } from '../../push-optin';
 export default async function Callback({ searchParams }: { searchParams: Promise<{ reference?: string; trxref?: string }> }) {
   const sp = await searchParams;
   const reference = sp.reference ?? sp.trxref ?? '';
-  const customer = await requireCustomer(`/pay/callback?reference=${encodeURIComponent(reference)}`);
+  // Hotspot sign-in browsers sometimes drop the login cookie. The reference is long and random and only the
+  // buyer has it, so a recent order is shown without a login. Older ones need a login.
+  const customer = await currentCustomer();
   // Never trust the browser arriving here: settle() asks Paystack itself.
   const order = reference ? await settle(reference) : null;
-  if (!order || order.customer_id !== customer.id) notFound();
+  if (!order) notFound();
+  if (customer && order.customer_id !== customer.id) notFound();
+  if (!customer && Date.now() - new Date(order.created_at).getTime() > 6 * 3600_000) {
+    await requireCustomer(`/pay/callback?reference=${encodeURIComponent(reference)}`);
+  }
 
   if (order.status === 'fulfilled' && order.code) {
     const key = vapidPublicKey();
@@ -35,7 +41,9 @@ export default async function Callback({ searchParams }: { searchParams: Promise
         <table><tbody>
           <tr><th>Plan</th><td>{order.plan_name} ({order.duration_label}{order.data_label ? `, ${order.data_label}` : ''}, {order.devices} device{order.devices > 1 ? 's' : ''})</td></tr>
           <tr><th>Lodge</th><td>{order.lodge_name}</td></tr>
-          <tr><th>Amount</th><td>{naira(order.amount_kobo)}</td></tr>
+          {order.fee_kobo > 0 && <><tr><th>Plan price</th><td>{naira(order.amount_kobo - order.fee_kobo)}</td></tr>
+          <tr><th>Service fee</th><td>{naira(order.fee_kobo)}</td></tr></>}
+          <tr><th>{order.fee_kobo > 0 ? 'Total paid' : 'Amount'}</th><td>{naira(order.amount_kobo)}</td></tr>
           <tr><th>Paid</th><td>{when(order.paid_at)}</td></tr>
           <tr><th>Reference</th><td>{order.reference}</td></tr>
         </tbody></table>

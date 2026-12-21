@@ -3,6 +3,13 @@ export function naira(kobo: number): string {
   return '₦' + n.toLocaleString('en-NG', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 }
 
+/** Service fee added to every plan at checkout, in kobo. SERVICE_FEE_NAIRA overrides the ₦50 default; 0 turns it off. */
+export function serviceFeeKobo(): number {
+  const raw = process.env.SERVICE_FEE_NAIRA;
+  const n = raw === undefined || raw.trim() === '' ? 50 : Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : 5000;
+}
+
 export function when(d: Date | string | null): string {
   if (!d) return '';
   return new Date(d).toLocaleString('en-NG', {

@@ -1,18 +1,19 @@
 import 'server-only';
 import crypto from 'node:crypto';
 import { one, q } from './db';
+import { serviceFeeKobo } from './format';
 import { alertAdmins, deliverCode } from './notify';
 import { paymentMode, startPayment, verifyPayment } from './paystack';
 
 export type OrderView = {
-  id: string; reference: string; status: string; amount_kobo: number; created_at: Date; paid_at: Date | null;
+  id: string; reference: string; status: string; amount_kobo: number; fee_kobo: number; created_at: Date; paid_at: Date | null;
   customer_id: string; lodge_id: string; lodge_slug: string; lodge_name: string; plan_name: string; duration_label: string; data_label: string | null;
   speed_label: string | null; devices: number; code: string | null; code_password: string | null; code_state: string | null;
   hotspot_login_url: string | null; first_used_at: Date | null; time_left_seconds: string | null; data_left_bytes: string | null; last_synced_at: Date | null;
 };
 
 const ORDER_SELECT = `
-  select o.id, o.reference, o.status, o.amount_kobo, o.created_at, o.paid_at, o.customer_id,
+  select o.id, o.reference, o.status, o.amount_kobo, o.fee_kobo, o.created_at, o.paid_at, o.customer_id,
          o.lodge_id, l.slug as lodge_slug, l.name as lodge_name, l.hotspot_login_url, p.name as plan_name, p.duration_label, p.data_label, p.speed_label, p.devices,
          case when o.status = 'fulfilled' then c.code end as code,
          case when o.status = 'fulfilled' then c.password end as code_password,
@@ -35,10 +36,12 @@ export async function beginCheckout(customer: { id: string; phone: string; email
       where p.id = $1 and p.active and l.active`, [planId]);
   if (!plan) return { ok: false, reason: 'no_plan' };
 
+  const fee = serviceFeeKobo();
+  const total = plan.price_kobo + fee;
   const reference = `CW-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
   const order = await one<{ id: string }>(
-    `insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo) values ($1,$2,$3,$4,$5) returning id`,
-    [reference, customer.id, plan.lodge_id, plan.id, plan.price_kobo]);
+    `insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo, fee_kobo) values ($1,$2,$3,$4,$5,$6) returning id`,
+    [reference, customer.id, plan.lodge_id, plan.id, total, fee]);
   const held = await one<{ hold_code: string | null }>('select hold_code($1, $2)', [order!.id, Number(process.env.HOLD_MINUTES) || 20]);
   if (!held?.hold_code) {
     await q(`update orders set status = 'abandoned', note = 'out of stock at checkout' where id = $1`, [order!.id]);
@@ -47,9 +50,10 @@ export async function beginCheckout(customer: { id: string; phone: string; email
   try {
     const url = await startPayment({
       reference,
-      amountKobo: plan.price_kobo,
+      amountKobo: total,
       email: customer.email ?? `${customer.phone}@wifi.cesspro.invalid`,
-      metadata: { order_id: order!.id, plan: plan.name, phone: customer.phone },
+      metadata: { order_id: order!.id, plan: plan.name, phone: customer.phone,
+        plan_price: `NGN ${plan.price_kobo / 100}`, service_fee: `NGN ${fee / 100}` },
     });
     return { ok: true, url };
   } catch (e) {

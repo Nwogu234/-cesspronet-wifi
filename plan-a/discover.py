@@ -9,8 +9,8 @@ Voucher codes and every password/secret are left out of the output: users are on
 Needs RouterOS 7.1 or newer with the "www-ssl" (or "www") service reachable from where this runs,
 and a router user with the "read", "api" and "rest-api" policies (a read-only group is enough).
 
-  python3 plan-a/discover.py --host 10.10.0.2 --user readonly --name pink-lodge
-  python3 plan-a/discover.py --host 192.168.88.1 --user readonly --name bgl --http     (no TLS, LAN or tunnel only)
+  python3 plan-a/discover.py --host 10.10.0.2 --user readonly --name okc-lodge
+  python3 plan-a/discover.py --host 192.168.88.1 --user readonly --name bgl-old --http     (no TLS, LAN or tunnel only)
 
 The password is asked for at the prompt (or read from ROUTER_PASSWORD). It is never written anywhere.
 """
@@ -53,7 +53,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", required=True)
     ap.add_argument("--user", required=True)
-    ap.add_argument("--name", required=True, help="short lodge name for the output files, e.g. pink-lodge")
+    ap.add_argument("--name", required=True, help="short lodge name for the output files, e.g. okc-lodge")
     ap.add_argument("--port", type=int)
     ap.add_argument("--http", action="store_true", help="plain HTTP (only on a LAN or inside the tunnel)")
     ap.add_argument("--insecure", action="store_true", help="accept the router's self-signed certificate")

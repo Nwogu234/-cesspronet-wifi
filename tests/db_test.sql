@@ -4,7 +4,7 @@
 begin;
 
 insert into lodges (id, name, slug) values
-  ('00000000-0000-0000-0000-0000000000a1', 'Pink Lodge', 'pink-lodge'),
+  ('00000000-0000-0000-0000-0000000000a1', 'OKC Lodge', 'okc-lodge'),
   ('00000000-0000-0000-0000-0000000000a2', 'Lospino A', 'lospino-a');
 insert into plans (id, lodge_id, name, price_kobo, duration_label, router_profile_name) values
   ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000a1', '2days 6gb', 100000, '2 days', '2days 6gb'),
@@ -18,19 +18,19 @@ do $$
 declare r jsonb;
 begin
   r := import_codes('[
-    {"code":"A7KP","lodge":"Pink Lodge","plan":"2days 6gb","batch":"PL-1","generated_on":"2026-12-21"},
-    {"code":"a7kp","lodge":"pink lodge","plan":"2DAYS 6GB","batch":"PL-1"},
-    {"code":"A7KP","lodge":"Pink Lodge","plan":"2days 6gb","batch":"PL-1"},
-    {"code":"ZZ 1","lodge":"Pink Lodge","plan":"2days 6gb","batch":"PL-1"},
+    {"code":"A7KP","lodge":"OKC Lodge","plan":"2days 6gb","batch":"PL-1","generated_on":"2026-12-21"},
+    {"code":"a7kp","lodge":"okc lodge","plan":"2DAYS 6GB","batch":"PL-1"},
+    {"code":"A7KP","lodge":"OKC Lodge","plan":"2days 6gb","batch":"PL-1"},
+    {"code":"ZZ 1","lodge":"OKC Lodge","plan":"2days 6gb","batch":"PL-1"},
     {"code":"Q1Q1","lodge":"Nowhere","plan":"2days 6gb","batch":"PL-1"},
-    {"code":"Q2Q2","lodge":"Pink Lodge","plan":"Day plan","batch":"PL-1"},
-    {"code":"Q3Q3","lodge":"Pink Lodge","plan":"2days 6gb","batch":"PL-1","generated_on":"21/12/2026x"},
+    {"code":"Q2Q2","lodge":"OKC Lodge","plan":"Day plan","batch":"PL-1"},
+    {"code":"Q3Q3","lodge":"OKC Lodge","plan":"2days 6gb","batch":"PL-1","generated_on":"21/12/2026x"},
     {"code":"A7KP","lodge":"Lospino A","plan":"Day plan","batch":"LA-1"}
   ]'::jsonb, null, 'test');
   assert (r->>'accepted')::int = 3, 'expected 3 accepted, got ' || r::text;
   assert (r->>'rejected')::int = 5, 'expected 5 rejected, got ' || r::text;
   -- re-upload of the same file: everything rejected
-  r := import_codes('[{"code":"A7KP","lodge":"Pink Lodge","plan":"2days 6gb","batch":"PL-2"}]'::jsonb, null, 'test');
+  r := import_codes('[{"code":"A7KP","lodge":"OKC Lodge","plan":"2days 6gb","batch":"PL-2"}]'::jsonb, null, 'test');
   assert (r->>'accepted')::int = 0, 're-upload must be rejected';
   raise notice 'PASS 1 import validation';
 end $$;
