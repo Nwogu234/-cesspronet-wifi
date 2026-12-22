@@ -9,6 +9,7 @@ declare
     'fulfil_order(text,integer,jsonb)',
     'hold_code(uuid,integer)',
     'import_codes(jsonb,uuid,text)',
+    'import_codes(jsonb,uuid,text,boolean)',
     'release_hold(uuid)',
     'revoke_code(uuid,text,uuid)'
   ], ', ');
