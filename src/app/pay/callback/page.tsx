@@ -31,11 +31,11 @@ export default async function Callback({ searchParams }: { searchParams: Promise
         {order.code_password && <p>Password: <strong>{order.code_password}</strong></p>}
         {order.code && (
           <p style={{ textAlign: 'center', marginTop: 18 }}>
-            <a className="btn" href={`${hotspotLoginUrl(order.hotspot_login_url)}?username=${encodeURIComponent(order.code)}&password=${encodeURIComponent(order.code_password ?? order.code)}`}>Connect now</a>
+            <a className="btn" href={`${hotspotLoginUrl(order.hotspot_login_url)}?username=${encodeURIComponent(order.code)}&password=${encodeURIComponent(order.code_password ?? '')}`}>Connect now</a>
           </p>
         )}
         <div className="note">
-          <strong>How to connect:</strong> join the Cesspro Networks WiFi at {order.lodge_name}. When the login page opens, type this code exactly as shown (capital and small letters matter).
+          <strong>How to connect:</strong> join the Cesspro Networks WiFi at {order.lodge_name}. When the login page opens, type this code exactly as shown{order.code_password ? ' (capital and small letters matter)' : ', once, and leave the password box empty'}.
         </div>
         <h2>Receipt</h2>
         <table><tbody>

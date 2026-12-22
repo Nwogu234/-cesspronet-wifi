@@ -61,7 +61,7 @@ export async function deliverCode(o: { orderId: string; codeId: string; code: st
   }
   if (o.email && process.env.RESEND_API_KEY) {
     const r = await email(o.email, 'Your Cesspro Networks WiFi code',
-      `Your WiFi code: ${shown}\nPlan: ${o.plan}\nLodge: ${o.lodge}\n\nConnect to the Cesspro Networks WiFi at ${o.lodge} and enter the code on the login page.`);
+      `Your WiFi code: ${shown}\nPlan: ${o.plan}\nLodge: ${o.lodge}\n\nConnect to the Cesspro Networks WiFi at ${o.lodge} and enter the code on the login page.${o.password ? '' : ' Leave the password box empty.'}`);
     await log(o.orderId, 'email', o.email, r);
     sent ||= r.ok;
   }
