@@ -40,7 +40,7 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
       <Notices lodgeIds={[lodge.id]} />
       {e && MESSAGES[e] && <div className="note bad">{MESSAGES[e]}</div>}
       <h2 id="plans">Choose your plan</h2>
-      <div className="note"><strong>Payment page not loading?</strong> Some bank and wallet pages only open once you are online. Switch on mobile data for a minute to finish paying, or choose USSD if it is offered. Your code still appears here.</div>
+      <div className="note"><strong>Payment page not loading?</strong> Some bank and wallet pages only open once you are online. Switch on mobile data for a minute to finish paying, or choose USSD if it is offered. Your code will be waiting in My plan.</div>
       {plans.length === 0 && <div className="note warn">No plans are on sale here yet.</div>}
       <div className="grid">
         {plans.map((p) => {
