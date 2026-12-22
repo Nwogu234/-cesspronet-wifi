@@ -10,6 +10,11 @@ export function serviceFeeKobo(): number {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : 5000;
 }
 
+/** Where the router's own login page lives. A lodge can set its own; otherwise HOTSPOT_LOGIN_URL or the MikroTik default. */
+export function hotspotLoginUrl(lodgeUrl?: string | null): string {
+  return lodgeUrl || process.env.HOTSPOT_LOGIN_URL || 'http://192.168.88.1/login';
+}
+
 export function when(d: Date | string | null): string {
   if (!d) return '';
   return new Date(d).toLocaleString('en-NG', {
