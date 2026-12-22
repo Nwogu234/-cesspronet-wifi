@@ -1,3 +1,4 @@
+// auth: Authorization: Bearer CRON_SECRET; a missing CRON_SECRET refuses every call.
 import { NextResponse } from 'next/server';
 import { runDueNotifications } from '@/lib/push';
 

@@ -8,9 +8,11 @@ on:
   schedule:
     - cron: '*/15 * * * *'
   workflow_dispatch:
+# Calls the site only; needs no repository access.
+permissions: {}
 jobs:
   notify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
       - name: Call the site

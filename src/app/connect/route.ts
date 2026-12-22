@@ -1,3 +1,4 @@
+// auth: none (public by design): the router login page links here; it only picks a lodge and sets a lodge cookie.
 import { NextResponse, type NextRequest } from 'next/server';
 import { one } from '@/lib/db';
 import { siteUrl } from '@/lib/paystack';
