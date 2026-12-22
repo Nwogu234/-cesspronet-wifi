@@ -1,3 +1,4 @@
+// auth: none required (public by design): anyone may save a push subscription; a login only links it to the customer.
 import { NextResponse } from 'next/server';
 import { currentCustomer } from '@/lib/auth';
 import { one, q } from '@/lib/db';

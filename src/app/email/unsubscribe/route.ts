@@ -1,3 +1,4 @@
+// auth: signed unsubscribe token (readUnsubscribe); no token, no change.
 import { NextResponse } from 'next/server';
 import { readUnsubscribe } from '@/lib/email';
 import { q } from '@/lib/db';

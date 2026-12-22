@@ -1,3 +1,4 @@
+// auth: none required (public by design): removing a subscription needs its secret endpoint URL.
 import { NextResponse } from 'next/server';
 import { q } from '@/lib/db';
 

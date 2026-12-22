@@ -10,6 +10,7 @@ import { str } from '@/lib/format';
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 const UUID = /^[0-9a-f-]{36}$/;
 
+// security-reviewed: the login itself; checks the password, no session yet.
 export async function adminLogin(form: FormData) {
   const email = str(form, 'email').toLowerCase();
   const row = await one<{ id: string; password_hash: string }>('select id, password_hash from admins where email = $1 and active', [email]);
@@ -19,6 +20,7 @@ export async function adminLogin(form: FormData) {
   redirect('/admin');
 }
 
+// security-reviewed: only clears the caller's own admin cookie.
 export async function adminLogout() {
   await signOutAdmin();
   redirect('/admin/login');

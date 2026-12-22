@@ -1,3 +1,4 @@
+// auth: Paystack signature (validWebhookSignature); settle() then re-verifies the payment with Paystack.
 import { NextResponse, type NextRequest } from 'next/server';
 import { settle } from '@/lib/orders';
 import { paymentMode, validWebhookSignature } from '@/lib/paystack';

@@ -1,0 +1,23 @@
+# Weekly update pull requests. They go through the same review as any other change.
+# Major versions of the framework, database and payment-related libraries are left out on purpose:
+# those are upgraded one at a time, deliberately, and tested first.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: next
+        update-types: [version-update:semver-major]
+      - dependency-name: react
+        update-types: [version-update:semver-major]
+      - dependency-name: react-dom
+        update-types: [version-update:semver-major]
+      - dependency-name: pg
+        update-types: [version-update:semver-major]
+      - dependency-name: jose
+        update-types: [version-update:semver-major]
