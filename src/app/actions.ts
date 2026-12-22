@@ -103,6 +103,8 @@ export async function fakePay(form: FormData) {
   const customer = await currentCustomer();
   const order = await orderByReference(reference);
   if (!order || payVia(order.is_test) !== 'fake') redirect('/wifi');
+  // A test order can only be pretend-paid by staff who are in test mode, not by anyone who knows the reference.
+  if (order.is_test && !(await testMode())) redirect('/wifi');
   if (!order || (customer ? order.customer_id !== customer.id : Date.now() - new Date(order.created_at).getTime() > 3600_000)) redirect('/wifi');
   if (str(form, 'result') === 'cancel') {
     await q('select release_hold($1)', [order.id]);

@@ -1,5 +1,6 @@
 import 'server-only';
 import crypto from 'node:crypto';
+import { domainAllowed } from './paydomain';
 
 const API = 'https://api.paystack.co';
 
@@ -75,7 +76,9 @@ export async function startPayment(o: { reference: string; amountKobo: number; e
   return body.data.authorization_url as string;
 }
 
-export type Verified = { paid: boolean; amountKobo: number; currency: string; raw: unknown };
+export type Verified = { paid: boolean; amountKobo: number; currency: string; domain: 'live' | 'test' | null; raw: unknown };
+
+export { domainAllowed };
 
 /** Ask Paystack directly whether this reference was paid. The only source of truth for releasing a code. */
 export async function verifyPayment(reference: string, isTest = false): Promise<Verified> {
@@ -85,13 +88,15 @@ export async function verifyPayment(reference: string, isTest = false): Promise<
     cache: 'no-store',
   });
   const body = await res.json().catch(() => null);
-  if (!res.ok || !body?.status) return { paid: false, amountKobo: 0, currency: '', raw: body };
+  if (!res.ok || !body?.status) return { paid: false, amountKobo: 0, currency: '', domain: null, raw: body };
   const d = body.data ?? {};
+  const domain = d.domain === 'live' || d.domain === 'test' ? (d.domain as 'live' | 'test') : null;
   return {
-    paid: d.status === 'success' && d.currency === 'NGN' && d.reference === reference,
+    paid: d.status === 'success' && d.currency === 'NGN' && d.reference === reference && domainAllowed(domain, isTest),
     amountKobo: Number(d.amount) || 0,
     currency: String(d.currency ?? ''),
-    raw: { id: d.id, status: d.status, amount: d.amount, currency: d.currency, channel: d.channel, paid_at: d.paid_at, gateway_response: d.gateway_response },
+    domain,
+    raw: { id: d.id, domain: d.domain ?? null, status: d.status, amount: d.amount, currency: d.currency, channel: d.channel, paid_at: d.paid_at, gateway_response: d.gateway_response },
   };
 }
 

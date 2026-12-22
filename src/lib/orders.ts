@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { one, q } from './db';
 import { serviceFeeKobo } from './format';
 import { alertAdmins, deliverCode } from './notify';
-import { payVia, startPayment, verifyPayment } from './paystack';
+import { domainAllowed, payVia, startPayment, verifyPayment } from './paystack';
 
 export type OrderView = {
   id: string; reference: string; status: string; is_test: boolean; amount_kobo: number; fee_kobo: number; created_at: Date; paid_at: Date | null;
@@ -80,7 +80,8 @@ export async function settle(reference: string, opts: { fakePaid?: boolean } = {
     paid = opts.fakePaid === true; amount = before.amount_kobo; raw = { fake: true };
   } else {
     const v = await verifyPayment(reference, before.is_test);
-    paid = v.paid; amount = v.amountKobo; raw = v.raw;
+    // Checked again here on purpose: the payment's Paystack domain must match the kind of order, or nothing is released.
+    paid = v.paid && domainAllowed(v.domain, before.is_test); amount = v.amountKobo; raw = v.raw;
   }
   if (!paid) return orderByReference(reference);
 

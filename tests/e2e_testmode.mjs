@@ -41,6 +41,7 @@ await card(s, '2days 6gb').getByRole('button', { name: 'Buy' }).click();
 await s.waitForURL(/\/pay\/fake/);
 const ref = new URL(s.url()).searchParams.get('reference');
 ok(sql(`select is_test from orders where reference='${ref}'`) === 't', 'order is labelled test');
+ok((await guest.goto(`${B}/pay/fake?reference=${ref}`)).status() === 404, 'a non-staff browser cannot open the pretend page for a test order');
 await s.getByRole('button', { name: 'Pay (pretend)' }).click();
 await s.waitForURL(/\/pay\/callback/); await s.waitForLoadState('networkidle');
 const code = (await s.textContent('.code')).trim();
