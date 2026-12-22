@@ -40,7 +40,6 @@ export default async function MyPlan({ searchParams }: { searchParams: Promise<{
               <>
                 <div className="code sm">{o.code}</div>
                 {o.code_password && <div>Password: <strong>{o.code_password}</strong></div>}
-                {!o.code_password && <div className="muted">No password. Leave the password box empty.</div>}
                 {o.code_state === 'revoked' && <div className="note bad">This code has been cancelled.</div>}
               </>
             ) : (
