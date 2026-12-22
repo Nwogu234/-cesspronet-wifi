@@ -6,6 +6,7 @@ import { one, q } from '@/lib/db';
 import { requireAdmin, requireOwner, signInAdmin, signOutAdmin } from '@/lib/auth';
 import { parseCodes } from '@/lib/csv';
 import { str } from '@/lib/format';
+import { setTestModeCookie, testMode } from '@/lib/mode';
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 const UUID = /^[0-9a-f-]{36}$/;
@@ -23,6 +24,7 @@ export async function adminLogin(form: FormData) {
 // security-reviewed: only clears the caller's own admin cookie.
 export async function adminLogout() {
   await signOutAdmin();
+  await setTestModeCookie(false);
   redirect('/admin/login');
 }
 
@@ -39,7 +41,7 @@ export async function uploadCodes(form: FormData) {
   const rows = parseCodes(text, { lodge: str(form, 'lodge'), plan: str(form, 'plan'), batch: str(form, 'batch') });
   if (rows.length === 0) redirect('/admin/upload?e=' + encodeURIComponent('No codes found. Choose a file or paste codes.'));
   if (rows.length > 5000) redirect('/admin/upload?e=' + encodeURIComponent('Too many rows. Upload at most 5,000 at a time.'));
-  await one('select import_codes($1::jsonb, $2, $3)', [JSON.stringify(rows), admin.id, source]);
+  await one('select import_codes($1::jsonb, $2, $3, $4)', [JSON.stringify(rows), admin.id, source, await testMode()]);
   const batch = await one<{ id: string }>('select id from import_batches where uploaded_by = $1 order by created_at desc limit 1', [admin.id]);
   revalidatePath('/admin/stock');
   redirect(`/admin/upload?report=${batch!.id}`);
@@ -200,7 +202,15 @@ export async function expireBatch(form: FormData) {
   const lodge = str(form, 'lodge_id'), batch = str(form, 'batch');
   if (UUID.test(lodge) && batch) {
     await q(`update codes set state = 'expired_stock', held_until = null, order_id = null
-              where lodge_id = $1 and batch = $2 and state = 'unused'`, [lodge, batch]);
+              where lodge_id = $1 and batch = $2 and state = 'unused' and is_test = $3`, [lodge, batch, await testMode()]);
   }
   redirect('/admin/stock');
+}
+
+/** Staff-only switch between production data and labelled test data. Affects this login only. */
+export async function setTestMode(form: FormData) {
+  await requireAdmin();
+  await setTestModeCookie(str(form, 'on') === '1');
+  revalidatePath('/', 'layout');
+  redirect('/admin');
 }

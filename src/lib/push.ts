@@ -71,7 +71,7 @@ async function audience(n: { kind: string; lodge_id: string | null }): Promise<S
     `select s.id, s.endpoint, s.p256dh, s.auth from push_subscriptions s
       where ($1::uuid is null or s.lodge_id = $1
              or exists (select 1 from orders o where o.customer_id = s.customer_id and o.lodge_id = $1
-                          and o.status = 'fulfilled' and o.created_at > now() - interval '90 days'))
+                          and o.status = 'fulfilled' and not o.is_test and o.created_at > now() - interval '90 days'))
         and ($2 <> 'promo' or s.wants_promos)`, [n.lodge_id, n.kind]);
 }
 
@@ -90,7 +90,7 @@ async function emailAudience(n: { kind: string; lodge_id: string | null }): Prom
   return q<EmailTo>(
     `select c.id, c.email from customers c
       where c.email is not null and c.email_verified_at is not null and c.email_alerts and ($2 <> 'promo' or c.email_promos)
-        and exists (select 1 from orders o where o.customer_id = c.id and o.status = 'fulfilled'
+        and exists (select 1 from orders o where o.customer_id = c.id and o.status = 'fulfilled' and not o.is_test
                       and o.created_at > now() - interval '120 days' and ($1::uuid is null or o.lodge_id = $1))`, [n.lodge_id, n.kind]);
 }
 
@@ -173,12 +173,12 @@ export async function sendPlanReminders(): Promise<{ orders: number; sent: numbe
               case when p.duration_minutes <= 360 then 45 when p.duration_minutes <= 2880 then 180 else 1440 end lead_min
          from orders o join plans p on p.id = o.plan_id join lodges l on l.id = o.lodge_id join codes c on c.id = o.code_id
          join customers cu on cu.id = o.customer_id
-        where o.status = 'fulfilled' and p.duration_minutes is not null and o.fulfilled_at > now() - interval '120 days'
+        where o.status = 'fulfilled' and not o.is_test and p.duration_minutes is not null and o.fulfilled_at > now() - interval '120 days'
           and c.state in ('sold', 'delivered')
           and (exists (select 1 from push_subscriptions s where s.customer_id = o.customer_id)
                or ($2 and cu.email is not null and cu.email_verified_at is not null and cu.email_alerts))
           and not exists (select 1 from orders o2 where o2.customer_id = o.customer_id and o2.lodge_id = o.lodge_id
-                            and o2.status = 'fulfilled' and o2.fulfilled_at > o.fulfilled_at))
+                            and o2.status = 'fulfilled' and not o2.is_test and o2.fulfilled_at > o.fulfilled_at))
      select x.order_id, x.customer_id, x.email, x.email_alerts, x.email_promos, x.plan_name, x.lodge_name, x.slug, x.ends_at, st.stage, st.promo
        from x join st on now() >= x.ends_at + make_interval(mins => coalesce(st.from_min, -x.lead_min))
                      and now() <  x.ends_at + make_interval(mins => st.to_min)

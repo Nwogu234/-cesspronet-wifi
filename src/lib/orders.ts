@@ -3,17 +3,17 @@ import crypto from 'node:crypto';
 import { one, q } from './db';
 import { serviceFeeKobo } from './format';
 import { alertAdmins, deliverCode } from './notify';
-import { paymentMode, startPayment, verifyPayment } from './paystack';
+import { domainAllowed, payVia, startPayment, verifyPayment } from './paystack';
 
 export type OrderView = {
-  id: string; reference: string; status: string; amount_kobo: number; fee_kobo: number; created_at: Date; paid_at: Date | null;
+  id: string; reference: string; status: string; is_test: boolean; amount_kobo: number; fee_kobo: number; created_at: Date; paid_at: Date | null;
   customer_id: string; lodge_id: string; lodge_slug: string; lodge_name: string; plan_name: string; duration_label: string; data_label: string | null;
   speed_label: string | null; devices: number; code: string | null; code_password: string | null; code_state: string | null;
   hotspot_login_url: string | null; first_used_at: Date | null; time_left_seconds: string | null; data_left_bytes: string | null; last_synced_at: Date | null;
 };
 
 const ORDER_SELECT = `
-  select o.id, o.reference, o.status, o.amount_kobo, o.fee_kobo, o.created_at, o.paid_at, o.customer_id,
+  select o.id, o.reference, o.status, o.is_test, o.amount_kobo, o.fee_kobo, o.created_at, o.paid_at, o.customer_id,
          o.lodge_id, l.slug as lodge_slug, l.name as lodge_name, l.hotspot_login_url, p.name as plan_name, p.duration_label, p.data_label, p.speed_label, p.devices,
          case when o.status = 'fulfilled' then c.code end as code,
          case when o.status = 'fulfilled' then c.password end as code_password,
@@ -25,11 +25,12 @@ const ORDER_SELECT = `
   left join codes c on c.id = o.code_id`;
 
 export const orderByReference = (reference: string) => one<OrderView>(`${ORDER_SELECT} where o.reference = $1`, [reference]);
-export const ordersForCustomer = (customerId: string) =>
-  q<OrderView>(`${ORDER_SELECT} where o.customer_id = $1 and o.status in ('fulfilled','refund_needed','refunded') order by o.created_at desc limit 100`, [customerId]);
+/** A customer's bought plans. Test orders only show while staff test mode is on, real ones only while it is off. */
+export const ordersForCustomer = (customerId: string, isTest = false) =>
+  q<OrderView>(`${ORDER_SELECT} where o.customer_id = $1 and o.is_test = $2 and o.status in ('fulfilled','refund_needed','refunded') order by o.created_at desc limit 100`, [customerId, isTest]);
 
 /** Create the order, hold a code, and return where to send the buyer. */
-export async function beginCheckout(customer: { id: string; phone: string | null; email: string | null }, planId: string):
+export async function beginCheckout(customer: { id: string; phone: string | null; email: string | null }, planId: string, isTest = false):
   Promise<{ ok: true; url: string } | { ok: false; reason: 'no_plan' | 'out_of_stock' | 'payment_unavailable' }> {
   const plan = await one<{ id: string; lodge_id: string; price_kobo: number; name: string }>(
     `select p.id, p.lodge_id, p.price_kobo, p.name from plans p join lodges l on l.id = p.lodge_id
@@ -40,8 +41,8 @@ export async function beginCheckout(customer: { id: string; phone: string | null
   const total = plan.price_kobo + fee;
   const reference = `CW-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
   const order = await one<{ id: string }>(
-    `insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo, fee_kobo) values ($1,$2,$3,$4,$5,$6) returning id`,
-    [reference, customer.id, plan.lodge_id, plan.id, total, fee]);
+    `insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo, fee_kobo, is_test) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+    [reference, customer.id, plan.lodge_id, plan.id, total, fee, isTest]);
   const held = await one<{ hold_code: string | null }>('select hold_code($1, $2)', [order!.id, Number(process.env.HOLD_MINUTES) || 20]);
   if (!held?.hold_code) {
     await q(`update orders set status = 'abandoned', note = 'out of stock at checkout' where id = $1`, [order!.id]);
@@ -54,7 +55,7 @@ export async function beginCheckout(customer: { id: string; phone: string | null
       email: customer.email ?? `${customer.phone ?? customer.id}@wifi.cesspro.invalid`,
       metadata: { order_id: order!.id, plan: plan.name, phone: customer.phone ?? '',
         plan_price: `NGN ${plan.price_kobo / 100}`, service_fee: `NGN ${fee / 100}` },
-    });
+    }, isTest);
     return { ok: true, url };
   } catch (e) {
     console.error(e);
@@ -68,16 +69,19 @@ export async function beginCheckout(customer: { id: string; phone: string | null
  * and the callback page at the same time, and any number of times.
  */
 export async function settle(reference: string, opts: { fakePaid?: boolean } = {}): Promise<OrderView | null> {
-  const before = await one<{ id: string; status: string; amount_kobo: number }>('select id, status, amount_kobo from orders where reference = $1', [reference]);
+  const before = await one<{ id: string; status: string; amount_kobo: number; is_test: boolean }>('select id, status, amount_kobo, is_test from orders where reference = $1', [reference]);
   if (!before) return null;
   if (!['pending', 'abandoned'].includes(before.status)) return orderByReference(reference);
 
   let paid = false, amount = 0, raw: unknown = null;
-  if (paymentMode() === 'fake') {
+  // A real order is only ever settled by asking Paystack with the real key. The pretend page can settle
+  // a test order (when no test key is set) or anything on a site that runs in pretend mode.
+  if (payVia(before.is_test) === 'fake') {
     paid = opts.fakePaid === true; amount = before.amount_kobo; raw = { fake: true };
   } else {
-    const v = await verifyPayment(reference);
-    paid = v.paid; amount = v.amountKobo; raw = v.raw;
+    const v = await verifyPayment(reference, before.is_test);
+    // Checked again here on purpose: the payment's Paystack domain must match the kind of order, or nothing is released.
+    paid = v.paid && domainAllowed(v.domain, before.is_test); amount = v.amountKobo; raw = v.raw;
   }
   if (!paid) return orderByReference(reference);
 
@@ -92,7 +96,9 @@ export async function settle(reference: string, opts: { fakePaid?: boolean } = {
     const cust = await one<{ phone: string | null; email: string | null }>('select phone, email from customers where id = $1', [order.customer_id]);
     await deliverCode({ orderId: order.id, codeId: r.code_id!, code: order.code, password: order.code_password,
       plan: order.plan_name, lodge: order.lodge_name, phone: cust!.phone, email: cust!.email }).catch((e) => console.error(e));
-    await lowStockCheck(order.id).catch((e) => console.error(e));
+    if (!order.is_test) await lowStockCheck(order.id).catch((e) => console.error(e));
+  } else if (order.is_test) {
+    // test orders never raise staff alerts
   } else if (r.status === 'refund_needed') {
     await alertAdmins('REFUND NEEDED', `Order ${reference} was paid but ${order.lodge_name} has no "${order.plan_name}" codes left. Refund it in Paystack and upload more codes.`);
   } else if (r.status === 'failed') {

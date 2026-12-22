@@ -269,3 +269,9 @@ main:has(.admin-shell) { max-width:none; padding:0; }
 .install-close:hover { background:rgba(255,255,255,.1); color:#fff; }
 @keyframes rise { from { transform:translateY(20px); opacity:0; } to { transform:none; opacity:1; } }
 main:has(.install-float) { padding-bottom:110px; }
+
+/* staff test mode */
+.mode-bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 0 20px; padding:10px 14px; border-radius:12px; background:#f2f3f7; font-size:.9rem; color:var(--muted); }
+.mode-bar.on { background:#fff4e5; color:#7a4a00; border:1px solid #f0c27a; }
+.mode-bar button { margin-left:auto; }
+.test-strip { background:#f0a000; color:#201400; text-align:center; font-weight:600; font-size:.85rem; padding:6px 12px; }

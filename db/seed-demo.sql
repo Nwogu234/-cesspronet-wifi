@@ -21,4 +21,4 @@ select import_codes('[
   {"code":"DEMO3","lodge":"OKC Lodge","plan":"2days 6gb","batch":"DEMO"},
   {"code":"DEMOW1","lodge":"OKC Lodge","plan":"weekly","batch":"DEMO"},
   {"code":"DEMOD1","lodge":"Lospino A","plan":"Day plan","batch":"DEMO"}
-]'::jsonb, null, 'demo seed');
+]'::jsonb, null, 'demo seed', true);

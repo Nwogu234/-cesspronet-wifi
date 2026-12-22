@@ -1,23 +1,26 @@
 import Link from 'next/link';
 import { one, q } from '@/lib/db';
 import { naira } from '@/lib/format';
+import { modeSql, testMode } from '@/lib/mode';
 
 const n = (v: unknown) => Number(v ?? 0);
 
 export default async function Dashboard() {
+  const test = await testMode();
+  const T = modeSql(test), stockView = test ? 'plan_stock_test' : 'plan_stock';
   const [today, week, days, stock, refunds, disable, leads, jobs, notices, alerts, customers] = await Promise.all([
     one<{ n: string; total: string | null }>(`select count(*) n, sum(amount_kobo) total from orders
-      where status = 'fulfilled' and (paid_at at time zone 'Africa/Lagos')::date = (now() at time zone 'Africa/Lagos')::date`),
+      where is_test = ${T} and status = 'fulfilled' and (paid_at at time zone 'Africa/Lagos')::date = (now() at time zone 'Africa/Lagos')::date`),
     one<{ n: string; total: string | null }>(`select count(*) n, sum(amount_kobo) total from orders
-      where status = 'fulfilled' and paid_at > now() - interval '7 days'`),
+      where is_test = ${T} and status = 'fulfilled' and paid_at > now() - interval '7 days'`),
     q<{ day: string; total: string }>(`select to_char(d, 'Dy') as day, coalesce(sum(o.amount_kobo), 0) total
       from generate_series((now() at time zone 'Africa/Lagos')::date - 6, (now() at time zone 'Africa/Lagos')::date, interval '1 day') d
-      left join orders o on o.status = 'fulfilled' and (o.paid_at at time zone 'Africa/Lagos')::date = d::date
+      left join orders o on o.is_test = ${T} and o.status = 'fulfilled' and (o.paid_at at time zone 'Africa/Lagos')::date = d::date
       group by d order by d`),
     q<{ lodge_name: string; plan_name: string; available: string; low_stock_threshold: number }>(
-      `select lodge_name, plan_name, available, low_stock_threshold from plan_stock where active and available <= low_stock_threshold order by available, lodge_name limit 8`),
-    one<{ n: string }>(`select count(*) n from orders where status = 'refund_needed'`),
-    one<{ n: string }>(`select count(*) n from disable_tasks where done_at is null`),
+      `select lodge_name, plan_name, available, low_stock_threshold from ${stockView} where active and available <= low_stock_threshold order by available, lodge_name limit 8`),
+    one<{ n: string }>(`select count(*) n from orders where is_test = ${T} and status = 'refund_needed'`),
+    one<{ n: string }>(`select count(*) n from disable_tasks t join codes c on c.id = t.code_id where c.is_test = ${T} and t.done_at is null`),
     one<{ n: string }>(`select count(*) n from service_leads where status = 'new'`).catch(() => null),
     one<{ n: string }>(`select count(*) n from service_jobs where status in ('planned','scheduled','in_progress')`).catch(() => null),
     one<{ n: string }>(`select count(*) n from notices where show_on_site and ended_at is null and starts_at <= now() and (ends_at is null or ends_at > now())`),

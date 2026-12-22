@@ -1,6 +1,7 @@
 import { q } from '@/lib/db';
 import { currentAdmin } from '@/lib/auth';
 import { naira, normalisePhone, when } from '@/lib/format';
+import { modeSql, testMode } from '@/lib/mode';
 import { markRefunded, revokeCode } from '../../actions';
 
 const TAG: Record<string, string> = { fulfilled: 'ok', refund_needed: 'bad', refunded: 'warn', failed: 'bad' };
@@ -12,6 +13,8 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
   const phone = normalisePhone(s);
   const where: string[] = [];
   const params: unknown[] = [];
+  const T = modeSql(await testMode());
+  where.push(`o.is_test = ${T}`);
   if (s) {
     params.push(s, `%${s}%`, phone ?? s);
     where.push('(c.code = $1 or o.reference ilike $2 or cu.full_name ilike $2 or cu.email ilike $2 or cu.phone = $3)');
@@ -28,7 +31,7 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
   const daily = await q<{ day: string; lodge: string; n: string; total: string }>(
     `select to_char((o.paid_at at time zone 'Africa/Lagos')::date, 'Dy DD Mon') as day, l.name lodge, count(*) n, sum(o.amount_kobo) total
        from orders o join lodges l on l.id = o.lodge_id
-      where o.status = 'fulfilled' and o.paid_at > now() - interval '7 days'
+      where o.is_test = ${T} and o.status = 'fulfilled' and o.paid_at > now() - interval '7 days'
       group by (o.paid_at at time zone 'Africa/Lagos')::date, l.name order by (o.paid_at at time zone 'Africa/Lagos')::date desc, l.name`);
   return (
     <>

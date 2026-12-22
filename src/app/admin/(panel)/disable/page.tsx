@@ -1,11 +1,14 @@
 import { q } from '@/lib/db';
 import { when } from '@/lib/format';
+import { modeSql, testMode } from '@/lib/mode';
 import { markDisabled } from '../../actions';
 
 export default async function Disable() {
+  const T = modeSql(await testMode());
   const tasks = await q<{ id: string; code: string; lodge: string; plan: string; reason: string; created_at: Date; done_at: Date | null }>(
     `select t.id, c.code, l.name lodge, p.name plan, t.reason, t.created_at, t.done_at
        from disable_tasks t join codes c on c.id = t.code_id join lodges l on l.id = c.lodge_id join plans p on p.id = c.plan_id
+      where c.is_test = ${T}
       order by t.done_at is not null, t.created_at desc limit 200`);
   return (
     <>

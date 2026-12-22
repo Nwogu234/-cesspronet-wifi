@@ -6,7 +6,8 @@ import { one, q } from '@/lib/db';
 import { currentCustomer, safeNext, signInCustomer } from '@/lib/auth';
 import { normalisePhone, str } from '@/lib/format';
 import { beginCheckout, orderByReference, settle } from '@/lib/orders';
-import { paymentMode } from '@/lib/paystack';
+import { payVia } from '@/lib/paystack';
+import { testMode } from '@/lib/mode';
 import { sendVerifyEmail } from '@/lib/account';
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
@@ -31,7 +32,7 @@ export async function buy(form: FormData) {
 }
 
 async function checkoutAndGo(customer: { id: string; phone: string | null; email: string | null }, planId: string, back: string): Promise<never> {
-  const r = await beginCheckout(customer, planId);
+  const r = await beginCheckout(customer, planId, await testMode());
   if (!r.ok) redirect(`${back}?e=${r.reason}`);
   redirect(r.url);
 }
@@ -98,10 +99,12 @@ export async function login(form: FormData) {
 
 /** Pretend payment, only when PAYMENT_MODE is not "paystack". */
 export async function fakePay(form: FormData) {
-  if (paymentMode() !== 'fake') redirect('/wifi');
   const reference = str(form, 'reference');
   const customer = await currentCustomer();
   const order = await orderByReference(reference);
+  if (!order || payVia(order.is_test) !== 'fake') redirect('/wifi');
+  // A test order can only be pretend-paid by staff who are in test mode, not by anyone who knows the reference.
+  if (order.is_test && !(await testMode())) redirect('/wifi');
   if (!order || (customer ? order.customer_id !== customer.id : Date.now() - new Date(order.created_at).getTime() > 3600_000)) redirect('/wifi');
   if (str(form, 'result') === 'cancel') {
     await q('select release_hold($1)', [order.id]);

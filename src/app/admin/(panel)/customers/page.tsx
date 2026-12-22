@@ -8,8 +8,8 @@ export default async function Customers({ searchParams }: { searchParams: Promis
   const digits = s.replace(/\D/g, '');
   const rows = s ? await q<Row>(
     `select c.id, c.full_name, c.phone, c.email, c.email_verified_at, c.created_at,
-            (select count(*) from orders o where o.customer_id = c.id and o.status = 'fulfilled') orders,
-            (select max(o.created_at) from orders o where o.customer_id = c.id and o.status = 'fulfilled') last_order
+            (select count(*) from orders o where o.customer_id = c.id and o.status = 'fulfilled' and not o.is_test) orders,
+            (select max(o.created_at) from orders o where o.customer_id = c.id and o.status = 'fulfilled' and not o.is_test) last_order
        from customers c
       where c.full_name ilike $1 or c.email ilike $1 or ($2 <> '' and (coalesce(c.phone, '') like '%' || $2 || '%' or coalesce(c.phone, '') like '%' || ltrim($2, '0') || '%'))
       order by c.created_at desc limit 30`, [`%${s}%`, digits]) : [];
