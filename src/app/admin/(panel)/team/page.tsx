@@ -9,7 +9,7 @@ type Member = { id: string; name: string; email: string; role: string; active: b
 type Found = { id: string; full_name: string; email: string | null; phone: string | null; admin_role: string | null; admin_active: boolean | null };
 
 export default async function Team({ searchParams }: { searchParams: Promise<{ e?: string; saved?: string; find?: string; link?: string; for?: string }> }) {
-  const me = await requireOwner();
+  const me = await requireOwner(); // auth: Lord admin only, checked in the page itself
   const sp = await searchParams;
   const members = await q<Member>(
     `select a.id, coalesce(c.full_name, a.full_name) name, coalesce(c.email, a.email) email, a.role, a.active,
