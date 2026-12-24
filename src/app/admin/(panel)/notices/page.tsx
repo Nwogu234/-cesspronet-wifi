@@ -1,3 +1,4 @@
+import { requireAdmin } from '@/lib/auth';
 import { q } from '@/lib/db';
 import { when } from '@/lib/format';
 import { emailConfigured } from '@/lib/email';
@@ -28,6 +29,7 @@ function status(n: Notice): { text: string; tag: string } {
 }
 
 export default async function Notices({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string }> }) {
+  await requireAdmin(); // auth: checked in the page itself; the layout check alone can be skipped
   const sp = await searchParams;
   const lodges = await q<{ id: string; name: string }>('select id, name from lodges where active order by name');
   const notices = await q<Notice>(

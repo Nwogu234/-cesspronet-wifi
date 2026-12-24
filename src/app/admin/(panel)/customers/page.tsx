@@ -1,9 +1,11 @@
+import { requireAdmin } from '@/lib/auth';
 import { q } from '@/lib/db';
 import { when } from '@/lib/format';
 
 type Row = { id: string; full_name: string; phone: string | null; email: string | null; email_verified_at: Date | null; created_at: Date; orders: string; last_order: Date | null };
 
 export default async function Customers({ searchParams }: { searchParams: Promise<{ s?: string }> }) {
+  await requireAdmin(); // auth: checked in the page itself; the layout check alone can be skipped
   const s = ((await searchParams).s ?? '').trim().slice(0, 80);
   const digits = s.replace(/\D/g, '');
   const rows = s ? await q<Row>(

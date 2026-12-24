@@ -1,10 +1,11 @@
 import { q } from '@/lib/db';
-import { currentAdmin } from '@/lib/auth';
+import { currentAdmin, requireAdmin } from '@/lib/auth';
 import { deleteLodge, saveLodge, updateLodge } from '../../actions';
 
 type Lodge = { id: string; name: string; slug: string; router_identity: string | null; hotspot_login_url: string | null; active: boolean; plans: string; codes: string; orders: string };
 
 export default async function Lodges({ searchParams }: { searchParams: Promise<{ e?: string; saved?: string }> }) {
+  await requireAdmin(); // auth: checked in the page itself; the layout check alone can be skipped
   const sp = await searchParams;
   const admin = await currentAdmin();
   const owner = admin?.role === 'owner';

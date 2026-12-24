@@ -11,7 +11,7 @@ It is read-only: `contents: read`, no secrets, checkout keeps no credentials.
 | Check | What it stops |
 | --- | --- |
 | Security lint unit tests (`scripts/security-lint.test.mjs`) | The lint itself breaking. They run before the lint. |
-| Security lint (`scripts/security-lint.mjs`) | Secrets in any tracked file; a changed or deleted migration that is already on `main`; a migration number used twice; a `security definer` function without a fixed `search_path`; a `route.ts` with no `// auth:` line; a secret check that does not fail closed; an admin server action that does not call `requireAdmin()` or `requireOwner()`; `NEXT_PUBLIC_` variables named like secrets; `dangerouslySetInnerHTML`; removal of the live-key guard in `src/lib/paystack.ts`. |
+| Security lint (`scripts/security-lint.mjs`) | Secrets in any tracked file; a changed or deleted migration that is already on `main`; a migration number used twice; a `security definer` function without a fixed `search_path`; a `route.ts` with no `// auth:` line; a secret check that does not fail closed; an admin server action, or an admin page, that does not call `requireAdmin()` or `requireOwner()` itself; `NEXT_PUBLIC_` variables named like secrets; `dangerouslySetInnerHTML`; removal of the live-key guard in `src/lib/paystack.ts`. |
 | Secret scan, full history (`security-lint.mjs --history`) | A key in any commit on any branch. It prints where, never the value. |
 | Lock file enforced (`npm ci --ignore-scripts`) | Installs that differ from `package-lock.json`; install scripts running in CI. |
 | Dependency scan (`npm audit --audit-level=high`) | Packages with known high or critical weaknesses. |

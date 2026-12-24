@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { q } from '@/lib/db';
-import { currentAdmin } from '@/lib/auth';
+import { currentAdmin, requireAdmin } from '@/lib/auth';
 import { naira, when } from '@/lib/format';
 import { JOB_STATUSES, JOB_TAG, SERVICE_OPTIONS, label } from '@/lib/services';
 import { deleteJob, saveJob } from '../../services-actions';
@@ -49,6 +49,7 @@ function JobForm({ j }: { j?: Job }) {
 }
 
 export default async function Jobs({ searchParams }: { searchParams: Promise<{ status?: string; open?: string; e?: string; saved?: string }> }) {
+  await requireAdmin(); // auth: checked in the page itself; the layout check alone can be skipped
   const sp = await searchParams;
   const owner = (await currentAdmin())?.role === 'owner';
   const status = (JOB_STATUSES as readonly string[]).includes(sp.status ?? '') ? sp.status! : '';
