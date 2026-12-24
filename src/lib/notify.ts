@@ -37,7 +37,7 @@ async function whatsappTemplate(to: string, params: string[]): Promise<Result> {
 
 async function email(to: string, subject: string, text: string): Promise<Result> {
   const k = process.env.RESEND_API_KEY;
-  if (!k) return { ok: false, error: 'email not configured' };
+  if (!k || !process.env.EMAIL_FROM) return { ok: false, error: 'email not configured' };
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -65,7 +65,7 @@ export async function deliverCode(o: { orderId: string; codeId: string; code: st
     await log(o.orderId, 'whatsapp', o.phone, r);
     sent ||= r.ok;
   }
-  if (o.email && process.env.RESEND_API_KEY) {
+  if (o.email && process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
     const r = await email(o.email, 'Your Cesspro Networks WiFi code',
       `Your WiFi code: ${shown}\nPlan: ${o.plan}\nLodge: ${o.lodge}\n\nConnect to the Cesspro Networks WiFi at ${o.lodge} and enter the code on the login page.\n\nNeed help? Reply to this email or contact ${supportLine()}.`);
     await log(o.orderId, 'email', o.email, r);

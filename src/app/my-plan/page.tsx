@@ -82,7 +82,7 @@ export default async function MyPlan({ searchParams }: { searchParams: Promise<{
         )}
       </div>
       {orders.length > 0 && !orders.some((o) => o.last_synced_at) && (
-        <p className="muted">This page shows what your plan includes, not how much you have used. Your time starts counting on the WiFi itself.</p>
+        <div className="note">This page shows what each plan includes. It cannot show how much time or data you have left yet. Your time starts counting on the WiFi itself, from the moment you first log in with the code.</div>
       )}
     </>
   );
