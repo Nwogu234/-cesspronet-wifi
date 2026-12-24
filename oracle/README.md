@@ -62,6 +62,8 @@ with access leaves; then update this file and `sudo systemctl restart cesspro-wo
 
 ## Good to know
 
+- The server holds every router's key, so turn on two-step login (MFA) for the Oracle account before launch.
+
 - Oracle may stop a free VM that looks idle for 7 days. The fail-safe check-ins take over by themselves;
   restart the VM from the console (Instances > Start).
 - Sign in to Oracle about once a month, or a free account can be closed after 30 idle days.
