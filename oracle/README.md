@@ -1,0 +1,69 @@
+# Free Oracle server for the router panel
+
+One Always Free VM (VM.Standard.E2.1.Micro, Ubuntu 24.04, home region UK South) is the panel's main link
+to the lodge routers. Each router dials a WireGuard tunnel out to it (works behind carrier NAT). The worker
+on it reads and controls the routers with the RouterOS REST API over the tunnel, and talks to the website
+over outbound HTTPS only. **WireGuard (UDP 51820) is the only open port.** The routers' own check-in script
+(`routeros/cesspro-agent.rsc`) is the fail-safe: it stands down while its tunnel is up.
+
+Nothing here is run without Clemence's yes, and Gilfoyle reviews every file first.
+
+## Order
+
+1. **Create the VM** (Oracle console, Compute > Instances > Create): shape VM.Standard.E2.1.Micro
+   ("Always Free-eligible"), image Canonical Ubuntu 24.04, public IP on, add your SSH *public* key.
+   Never press Upgrade or Pay As You Go.
+2. **Security list** (Networking > VCN > default security list): add ingress UDP 51820 from 0.0.0.0/0.
+3. **SSH in once** and run `sudo bash setup.sh` from a copy of this folder. Note the server's WireGuard
+   public key it prints.
+4. **Admins first:** Paschal and Muse each make their own WireGuard key pair on their own device and send
+   only the public key. `sudo bash add-peer.sh paschal 10.77.0.101 <public key>`, `... muse 10.77.0.102 ...`.
+   Their client config: Address 10.77.0.10x/32, peer = server public key, endpoint `<server IP>:51820`,
+   AllowedIPs `10.77.0.0/24`.
+5. **Check SSH over the tunnel** (`ssh ubuntu@10.77.0.1`), then `sudo bash lockdown.sh` and delete the
+   port 22 ingress rule from the security list. From now on SSH works only through the tunnel.
+6. **One router** (Muse, after the backup, export and hotspot check in Gilfoyle's list): fill in and paste
+   `routeros/cesspro-tunnel.rsc`, then `sudo bash add-peer.sh okc 10.77.0.11 <router public key>`.
+7. **Pin its certificate** from the server and compare with the fingerprint the router printed:
+   `openssl s_client -connect 10.77.0.11:443 </dev/null 2>/dev/null | openssl x509 > okc.pem && openssl x509 -in okc.pem -noout -fingerprint -sha256`
+   They must match. Put the PEM and the fingerprint in worker.json.
+8. **Worker token:** `python3 -c "import secrets; print('crw_' + secrets.token_urlsafe(32))"` on the server.
+   The token goes in worker.json. Only its hash, `printf %s '<token>' | sha256sum`, goes into Vercel as
+   `ROUTER_WORKER_TOKEN_SHA256` (Production; a change there needs Clemence's yes).
+9. **worker.json** (below), then `sudo systemctl start cesspro-worker` and `journalctl -u cesspro-worker -f`.
+10. Watch the panel for a day, then the other three lodges, one at a time (10.77.0.12, .13, .14).
+
+## /etc/cesspro/worker.json
+
+Root-only: `sudo install -m 600 /dev/null /etc/cesspro/worker.json && sudo nano /etc/cesspro/worker.json`.
+systemd hands the service its own copy (LoadCredential), so the file never needs to be readable by the worker
+user. It never goes in the repo, the unit file, chat, Slack or shell history.
+
+```json
+{
+  "site": "https://cesspronet-wifi.vercel.app",
+  "worker_token": "crw_...",
+  "routers": [
+    {
+      "name": "OKC Lodge",
+      "address": "10.77.0.11",
+      "api_user": "cesspro-api",
+      "api_password": "...",
+      "router_token": "cra_... (the key from Admin > Router panel > Router key for this lodge)",
+      "cert_sha256": "ab12...",
+      "cert_pem": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n"
+    }
+  ]
+}
+```
+
+Rotate a router's key from the panel, its API password on the router, or the worker token, whenever anyone
+with access leaves; then update this file and `sudo systemctl restart cesspro-worker`.
+
+## Good to know
+
+- Oracle may stop a free VM that looks idle for 7 days. The fail-safe check-ins take over by themselves;
+  restart the VM from the console (Instances > Start).
+- Sign in to Oracle about once a month, or a free account can be closed after 30 idle days.
+- Backups: the worker will pull a weekly export (next step, not in this version).
+- Time top-ups over the worker still need Muse's `cesspro-extend` script; data top-ups work.

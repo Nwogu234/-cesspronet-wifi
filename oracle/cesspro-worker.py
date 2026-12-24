@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Cesspro tunnel worker. Runs on the free Oracle server as the systemd service cesspro-worker.
+
+Every few seconds it asks the website (outbound HTTPS only, no open port here) whether anything is waiting.
+When there is, and every 30 minutes anyway, it reads each lodge router over its WireGuard tunnel with the
+RouterOS REST API, sends the report to the website *as that router* (same endpoint and key the router's own
+check-in uses), runs the commands the website hands back, and reports the results.
+
+Rules:
+- Standard library only, so there is nothing to install or update but Python itself.
+- Secrets come from one root-only JSON file that systemd hands over (LoadCredential); never from the command
+  line, the environment or this file. See oracle/README.md for its shape.
+- Each router's self-signed API certificate is pinned: TLS verification stays on, against that exact certificate,
+  and its SHA-256 fingerprint must match too.
+- Payload values from the website are only ever sent as JSON values to the router, never run as script.
+- Logs go to the journal and say which router and what failed, never a key, password or WiFi code.
+"""
+import base64
+import hashlib
+import http.client
+import json
+import os
+import re
+import signal
+import ssl
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+POLL_SECONDS = 12
+REPORT_EVERY = 30 * 60
+TIMEOUT = 20
+NAME = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
+PROFILE = re.compile(r'^[A-Za-z0-9 _.-]{1,64}$')
+UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+
+running = True
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def stop(*_):
+    global running
+    running = False
+
+
+def load_config():
+    folder = os.environ.get('CREDENTIALS_DIRECTORY')
+    if not folder:
+        sys.exit('no CREDENTIALS_DIRECTORY: run me from systemd with LoadCredential=worker.json')
+    with open(os.path.join(folder, 'worker.json'), encoding='utf-8') as f:
+        cfg = json.load(f)
+    site = cfg['site'].rstrip('/')
+    if not site.startswith('https://'):
+        sys.exit('site must be https')
+    if not re.match(r'^crw_[A-Za-z0-9_-]{20,100}$', cfg['worker_token']):
+        sys.exit('worker_token looks wrong')
+    routers = []
+    for r in cfg['routers']:
+        if not re.match(r'^cra_[A-Za-z0-9_-]{20,100}$', r['router_token']):
+            sys.exit(f"router_token for {r['name']} looks wrong")
+        if not re.match(r'^[0-9a-f]{64}$', r['cert_sha256'].replace(':', '').lower()):
+            sys.exit(f"cert_sha256 for {r['name']} looks wrong")
+        routers.append(Router(r))
+    return site, cfg['worker_token'], routers
+
+
+# ------------------------------------------------------------------ website
+
+def site_call(site, token, method, path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(site + path, data=data, method=method, headers={
+        'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'User-Agent': 'cesspro-worker/1'})
+    # Default context: the site's certificate is checked against the system CA store.
+    with urllib.request.urlopen(req, timeout=TIMEOUT, context=ssl.create_default_context()) as res:
+        raw = res.read(5_000_000)
+        return raw.decode() if res.headers.get_content_type() == 'text/plain' else json.loads(raw or b'null')
+
+
+# ------------------------------------------------------------------ router
+
+def seconds(v):
+    """RouterOS durations such as 1w2d03:04:05, 5m10s or 45s, to whole seconds."""
+    if v is None or v == '':
+        return None
+    s = str(v)
+    if s.isdigit():
+        return int(s)
+    total = 0
+    clock = re.search(r'(\d+):(\d+):(\d+)$', s)
+    if clock:
+        total += int(clock[1]) * 3600 + int(clock[2]) * 60 + int(clock[3])
+        s = s[:clock.start()]
+    for n, unit in re.findall(r'(\d+)([wdhms])', s):
+        total += int(n) * {'w': 604800, 'd': 86400, 'h': 3600, 'm': 60, 's': 1}[unit]
+    return total
+
+
+class Router:
+    def __init__(self, c):
+        self.name = c['name']
+        self.address = c['address']
+        self.port = int(c.get('port', 443))
+        self.user = c['api_user']
+        self.password = c['api_password']
+        self.token = c['router_token']
+        self.pin = c['cert_sha256'].replace(':', '').lower()
+        ctx = ssl.create_default_context(cadata=c['cert_pem'])
+        ctx.check_hostname = False  # the router is reached by its tunnel address; the pin below names it exactly
+        ctx.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+        ctx.verify_mode = ssl.CERT_REQUIRED
+        self.ctx = ctx
+        self.auth = 'Basic ' + base64.b64encode(f'{self.user}:{self.password}'.encode()).decode()
+
+    def rest(self, method, path, body=None):
+        conn = http.client.HTTPSConnection(self.address, self.port, timeout=TIMEOUT, context=self.ctx)
+        try:
+            conn.connect()
+            der = conn.sock.getpeercert(binary_form=True)
+            if hashlib.sha256(der).hexdigest() != self.pin:
+                raise RuntimeError('certificate fingerprint does not match the pinned one')
+            data = None if body is None else json.dumps(body)
+            conn.request(method, '/rest' + path, body=data, headers={
+                'Authorization': self.auth, 'Content-Type': 'application/json'})
+            res = conn.getresponse()
+            raw = res.read(20_000_000)
+            if res.status >= 400:
+                try:
+                    detail = json.loads(raw).get('detail') or json.loads(raw).get('message')
+                except Exception:
+                    detail = None
+                raise RuntimeError(f'router said {res.status}' + (f': {detail}' if detail else ''))
+            return json.loads(raw) if raw else None
+        finally:
+            conn.close()
+
+    def find(self, path, **where):
+        q = urllib.parse.urlencode(where)
+        return self.rest('GET', f'{path}?{q}')
+
+    # ---- report, in the same shape the router's own check-in sends
+    def report(self):
+        res = self.rest('GET', '/system/resource')
+        ident = self.rest('GET', '/system/identity')
+        clock = self.rest('GET', '/system/clock')
+        sessions = [{
+            'user': a.get('user'), 'mac': a.get('mac-address'), 'address': a.get('address'),
+            'uptime': seconds(a.get('uptime')), 'bytes_in': a.get('bytes-in'), 'bytes_out': a.get('bytes-out'),
+        } for a in self.rest('GET', '/ip/hotspot/active')]
+        users = [{
+            'name': u.get('name'), 'profile': u.get('profile'), 'comment': u.get('comment', ''),
+            'disabled': u.get('disabled'), 'bytes_in': u.get('bytes-in'), 'bytes_out': u.get('bytes-out'),
+            'limit_bytes_total': u.get('limit-bytes-total'), 'uptime': seconds(u.get('uptime')),
+        } for u in self.rest('GET', '/ip/hotspot/user') if u.get('default') != 'true']
+        return {
+            'identity': ident.get('name'), 'version': res.get('version'), 'board': res.get('board-name'),
+            'uptime': seconds(res.get('uptime')), 'cpu': res.get('cpu-load'),
+            'clock': f"{clock.get('date')} {clock.get('time')}", 'sessions': sessions, 'users': users,
+        }
+
+    # ---- commands; every value is checked before it goes anywhere
+    def user_id(self, name):
+        if not NAME.match(str(name)):
+            raise RuntimeError('bad code name')
+        found = self.find('/ip/hotspot/user', name=name)
+        if not found:
+            raise RuntimeError('no such code on this router')
+        return found[0]['.id']
+
+    def kick(self, name):
+        for a in self.find('/ip/hotspot/active', user=name):
+            self.rest('DELETE', '/ip/hotspot/active/' + urllib.parse.quote(a['.id']))
+
+    def run(self, kind, p):
+        if kind == 'disable_user':
+            self.rest('PATCH', '/ip/hotspot/user/' + urllib.parse.quote(self.user_id(p.get('name'))), {'disabled': 'true'})
+            self.kick(p['name'])
+        elif kind == 'enable_user':
+            self.rest('PATCH', '/ip/hotspot/user/' + urllib.parse.quote(self.user_id(p.get('name'))), {'disabled': 'false'})
+        elif kind == 'kick':
+            self.user_id(p.get('name'))
+            self.kick(p['name'])
+        elif kind == 'top_up':
+            uid = self.user_id(p.get('name'))
+            mb = int(p.get('add_mb') or 0)
+            if int(p.get('add_minutes') or 0) > 0:
+                raise RuntimeError('time top-up needs the cesspro-extend script (Muse); nothing was changed')
+            if not 0 < mb <= 100000:
+                raise RuntimeError('nothing to add')
+            u = self.rest('GET', '/ip/hotspot/user/' + urllib.parse.quote(uid))
+            lim = int(u.get('limit-bytes-total') or 0)
+            if lim <= 0:
+                raise RuntimeError('this code has no data limit to top up')
+            self.rest('PATCH', '/ip/hotspot/user/' + urllib.parse.quote(uid), {'limit-bytes-total': str(lim + mb * 1048576)})
+        elif kind == 'create_users':
+            names, profile, comment = p.get('names') or [], str(p.get('profile', '')), str(p.get('comment', ''))
+            if not PROFILE.match(profile) or not re.match(r'^[A-Za-z0-9:;_ .-]{0,200}$', comment):
+                raise RuntimeError('bad profile or comment')
+            if not names or len(names) > 200 or not all(NAME.match(str(n)) for n in names):
+                raise RuntimeError('bad code list')
+            for n in names:
+                if self.find('/ip/hotspot/user', name=n):
+                    raise RuntimeError(f'code already on router: {n} (nothing was added)')
+            for n in names:
+                self.rest('PUT', '/ip/hotspot/user', {'name': n, 'profile': profile, 'comment': comment})
+        else:
+            raise RuntimeError('unknown command')
+
+
+# ------------------------------------------------------------------ loop
+
+def serve(site, router, done):
+    """Report one router, run what comes back, report again if anything ran."""
+    reply = site_call(site, router.token, 'POST', '/api/router/report', router.report())
+    ran = 0
+    for c in (reply or {}).get('commands') or []:
+        cid = str(c.get('id', ''))
+        if not UUID.match(cid):
+            continue
+        if cid in done:
+            ok, msg = True, 'already run'
+        else:
+            try:
+                router.run(str(c.get('kind')), c.get('payload') or {})
+                ok, msg = True, 'done'
+            except Exception as e:  # the reason goes back to the panel; never a secret in it
+                ok, msg = False, str(e)[:200]
+            done[cid] = time.time()
+            ran += 1
+        site_call(site, router.token, 'POST', '/api/router/commands', {'id': cid, 'ok': ok, 'result': msg})
+    if ran:
+        site_call(site, router.token, 'POST', '/api/router/report', router.report())
+    log(f'{router.name}: reported, {ran} command(s) run')
+
+
+def main():
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    site, wtoken, routers = load_config()
+    log(f'cesspro-worker started for {len(routers)} router(s)')
+    done = {}  # command ids already run, so a command offered twice never runs twice
+    last_full = 0.0
+    while running:
+        try:
+            flag = site_call(site, wtoken, 'GET', '/api/worker/poll')
+        except Exception as e:
+            log(f'site poll failed: {type(e).__name__}')
+            flag = '-'
+        due = time.time() - last_full >= REPORT_EVERY
+        if flag in ('c', 'r') or due:
+            for r in routers:
+                try:
+                    serve(site, r, done)
+                except Exception as e:
+                    log(f'{r.name}: {type(e).__name__}: {str(e)[:120]}')
+            if due:
+                last_full = time.time()
+        for k in [k for k, t in done.items() if time.time() - t > 86400]:
+            del done[k]
+        for _ in range(POLL_SECONDS):
+            if not running:
+                break
+            time.sleep(1)
+    log('cesspro-worker stopped')
+
+
+if __name__ == '__main__':
+    main()

@@ -15,6 +15,7 @@
 # The key: it sits in this script and in a global, readable only by this router's admins. Never paste it into
 # chat or Slack. Rotate it from Admin > Router panel > Router key whenever anyone with router access leaves.
 #
+# Both scripts stand down while the tunnel to the Oracle server is up (see routeros/cesspro-tunnel.rsc).
 # Every 30 s  cesspro-poll  : GET /api/router/poll -> "-" nothing, "r" send a report, "c" run commands then report.
 # Every 30 min cesspro-report: full report (sessions, hotspot users, counters, clock), then any commands it returns.
 
@@ -26,6 +27,13 @@
 
 /system script add name=cesspro-report dont-require-permissions=no policy=read,write,test source=(":global cpSite \"$site\"; :global cpKey \"$key\";" . {
   :global cpSite; :global cpKey;
+  # Fail-safe only: while the WireGuard tunnel to the Oracle server is up (handshake in the last 3 minutes),
+  # the server's worker does this router's reports and commands, so the check-in stays quiet.
+  :local wgp [/interface wireguard peers find where interface="wg-cesspro"]
+  :if ([:len $wgp] > 0) do={
+    :local hs [/interface wireguard peers get ($wgp->0) last-handshake]
+    :if ([:len $hs] > 0 && [:totime $hs] < 3m) do={ :return "" }
+  }
   :local auth ("Authorization: Bearer " . $cpKey)
   # ---- build the report
   :local sessions [:toarray ""]
@@ -107,6 +115,13 @@
 
 /system script add name=cesspro-poll dont-require-permissions=no policy=read,write,test source=(":global cpSite \"$site\"; :global cpKey \"$key\";" . {
   :global cpSite; :global cpKey; :global cpReportSoon
+  # Fail-safe only: while the WireGuard tunnel to the Oracle server is up (handshake in the last 3 minutes),
+  # the server's worker does this router's reports and commands, so the check-in stays quiet.
+  :local wgp [/interface wireguard peers find where interface="wg-cesspro"]
+  :if ([:len $wgp] > 0) do={
+    :local hs [/interface wireguard peers get ($wgp->0) last-handshake]
+    :if ([:len $hs] > 0 && [:totime $hs] < 3m) do={ :return "" }
+  }
   :local flag "-"
   :do {
     :set flag ([/tool fetch url=($cpSite . "/api/router/poll") http-header-field=("Authorization: Bearer " . $cpKey) check-certificate=yes-without-crl output=user as-value]->"data")

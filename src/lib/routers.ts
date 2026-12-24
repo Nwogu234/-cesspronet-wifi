@@ -91,6 +91,17 @@ export type Report = {
   traffic?: { rx?: number; tx?: number };
 };
 
+// ---------------------------------------------------------------- tunnel worker
+
+/** True when the header carries the tunnel worker's token. Only its sha256 is configured (ROUTER_WORKER_TOKEN_SHA256). */
+export function isWorker(auth: string | null): boolean {
+  const want = (process.env.ROUTER_WORKER_TOKEN_SHA256 || '').trim().toLowerCase();
+  const m = auth?.match(/^Bearer (crw_[A-Za-z0-9_-]{20,100})$/);
+  if (!/^[0-9a-f]{64}$/.test(want) || !m) return false;
+  const got = Buffer.from(hashToken(m[1]), 'hex'), exp = Buffer.from(want, 'hex');
+  return got.length === exp.length && timingSafeEqual(got, exp);
+}
+
 /** Saves one report from a router. `users`, when sent, is the router's whole hotspot user list. */
 export async function saveReport(routerId: string, r: Report): Promise<{ sessions: number; users: number | null }> {
   const clock = parseRouterTime(r.clock);

@@ -25,6 +25,9 @@ async function redis(cmd: (string | number)[]): Promise<unknown> {
 }
 
 const key = (tokenHash: string) => `rf:${tokenHash}`;
+// One extra flag for the tunnel worker on the free Oracle server: it covers every router, so the worker's
+// frequent check costs one read however many lodges there are.
+const WORKER_KEY = 'rf:worker';
 
 /** What the router should do now: 'c', 'r' or nothing. */
 export async function readFlag(tokenHash: string): Promise<string | null> {
@@ -35,14 +38,22 @@ export async function readFlag(tokenHash: string): Promise<string | null> {
 /** Commands are waiting. */
 export async function flagCommands(tokenHash: string | null) {
   if (tokenHash) await redis(['SET', key(tokenHash), 'c', 'EX', 86400]);
+  await redis(['SET', WORKER_KEY, 'c', 'EX', 86400]);
 }
 
 /** Someone has the router's page open: ask for a fresh report, unless commands are already flagged. */
 export async function flagWatching(tokenHash: string | null) {
   if (tokenHash) await redis(['SET', key(tokenHash), 'r', 'EX', 300, 'NX']);
+  await redis(['SET', WORKER_KEY, 'r', 'EX', 300, 'NX']);
 }
 
 /** The router has reported and collected its commands. */
 export async function clearFlag(tokenHash: string) {
   await redis(['DEL', key(tokenHash)]);
+}
+
+/** The worker's check: what is waiting, taken in one step so a flag raised from now on is seen next time. */
+export async function takeWorkerFlag(): Promise<string | null> {
+  const v = await redis(['GETDEL', WORKER_KEY]);
+  return v === 'c' || v === 'r' ? v : null;
 }

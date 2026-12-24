@@ -1,0 +1,42 @@
+# Cesspro tunnel to the free Oracle server (DRAFT for Muse; one router first, and only after Clemence's yes).
+# RouterOS 7.25 on hEX. Adds things only: one WireGuard interface, one certificate, one user group and user,
+# and firewall accept rules for the tunnel. It edits no hotspot profile, code, script or existing rule.
+#
+# Before running (Gilfoyle's checklist):
+#   - Take a backup and an export and keep them OFF the router (download, then delete the files).
+#   - Check the hotspot login still works afterwards.
+# The REST API is served by the www-ssl service. This script limits www-ssl to the tunnel network, so make sure
+# nobody uses WebFig over HTTPS from the LAN or through MKController first (Muse's look-only check says).
+#
+# Fill in the three values, paste into the terminal, then:
+#   - send the router's WireGuard public key (printed at the end; it is public) to whoever runs add-peer.sh;
+#   - copy the API password printed at the end straight into the server's worker.json over SSH. Never into chat or Slack.
+
+:local server "ORACLE_PUBLIC_IP"
+:local serverKey "ORACLE_WG_PUBLIC_KEY"
+:local me "10.77.0.11"
+
+/interface wireguard add name=wg-cesspro listen-port=13231 comment="cesspro tunnel"
+/interface wireguard peers add interface=wg-cesspro public-key=$serverKey endpoint-address=$server endpoint-port=51820 \
+  allowed-address=10.77.0.0/24 persistent-keepalive=25s comment="cesspro oracle"
+/ip address add address=($me . "/24") interface=wg-cesspro comment="cesspro tunnel"
+
+# Self-signed certificate for the API; the worker pins its fingerprint.
+/certificate add name=cesspro-api common-name=$me subject-alt-name=("IP:" . $me) key-usage=digital-signature,key-encipherment,tls-server days-valid=3650
+/certificate sign cesspro-api
+:delay 5s
+/ip service set www-ssl certificate=cesspro-api address=10.77.0.0/24 disabled=no
+
+# API user: hotspot read and write through REST only. No policy, sensitive, ssh, ftp, reboot or winbox rights.
+/user group add name=cesspro-api policy=read,write,api,rest-api comment="cesspro worker"
+:local pw [:rndstr length=32 from="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"]
+/user add name=cesspro-api group=cesspro-api address=10.77.0.1/32 password=$pw comment="cesspro worker, from the Oracle server only"
+
+# Firewall: only the worker reaches the API; admins (Paschal, Muse) reach WebFig and WinBox; all through the tunnel.
+/ip firewall filter add chain=input in-interface=wg-cesspro src-address=10.77.0.1 protocol=tcp dst-port=443 action=accept place-before=0 comment="cesspro worker API"
+/ip firewall filter add chain=input in-interface=wg-cesspro src-address=10.77.0.96/27 protocol=tcp dst-port=443,8291 action=accept place-before=1 comment="cesspro admins"
+/ip firewall filter add chain=input in-interface=wg-cesspro action=drop place-before=2 comment="cesspro tunnel: nothing else"
+
+:put ("Router WireGuard public key: " . [/interface wireguard get wg-cesspro public-key])
+:put ("Certificate SHA-256: " . [/certificate get cesspro-api fingerprint])
+:put ("API password (copy into worker.json over SSH, then clear the screen): " . $pw)
