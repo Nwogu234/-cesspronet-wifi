@@ -1,13 +1,14 @@
 import { requireOwner, roleLabel } from '@/lib/auth';
 import { one, q } from '@/lib/db';
 import { normalisePhone, when } from '@/lib/format';
-import { changeAdmin, grantAdmin } from '../../team-actions';
+import { siteUrl } from '@/lib/paystack';
+import { changeAdmin, grantAdmin, teamResetLink } from '../../team-actions';
 
 type Member = { id: string; name: string; email: string; role: string; active: boolean; linked: boolean;
   granted_at: Date | null; granted_by: string | null };
 type Found = { id: string; full_name: string; email: string | null; phone: string | null; admin_role: string | null; admin_active: boolean | null };
 
-export default async function Team({ searchParams }: { searchParams: Promise<{ e?: string; saved?: string; find?: string }> }) {
+export default async function Team({ searchParams }: { searchParams: Promise<{ e?: string; saved?: string; find?: string; link?: string; for?: string }> }) {
   const me = await requireOwner();
   const sp = await searchParams;
   const members = await q<Member>(
@@ -31,10 +32,17 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
       <p className="muted">
         Who can log in to admin. A <strong>Lord admin</strong> can do everything, including the router controls and this page.
         An <strong>Admin</strong> can do everything except manage the team, add or remove lodges and mark refunds.
-        Only a Lord admin sees this page.
+        Only a Lord admin sees this page. People with admin access cannot reset a forgotten password by email:
+        a Lord admin makes them a reset link here instead.
       </p>
       {sp.e && <div className="note bad">{sp.e}</div>}
       {sp.saved && <div className="note ok">{sp.saved}</div>}
+      {sp.link && sp.link.startsWith(siteUrl() + '/reset-password?t=') && (
+        <div className="note ok">
+          Password reset link for {sp.for}. Send it to them privately (for example WhatsApp). It works once, for 1 hour:
+          <div style={{ wordBreak: 'break-all', marginTop: 6 }}><code>{sp.link}</code></div>
+        </div>
+      )}
 
       {members.map((m) => (
         <div className="card" key={m.id}>
@@ -52,6 +60,12 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
                   <input type="hidden" name="id" value={m.id} />
                   <input type="hidden" name="role" value={m.role === 'owner' ? 'admin' : 'owner'} />
                   <button className="sm alt">{m.role === 'owner' ? 'Make Admin' : 'Make Lord admin'}</button>
+                </form>
+              )}
+              {m.linked && m.active && (
+                <form action={teamResetLink} style={{ flex: '0 0 auto' }}>
+                  <input type="hidden" name="id" value={m.id} />
+                  <button className="sm alt">Password reset link</button>
                 </form>
               )}
               <form action={changeAdmin} style={{ flex: '0 0 auto' }}>

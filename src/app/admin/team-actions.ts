@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation';
 import { one, q, tx } from '@/lib/db';
 import { requireOwner } from '@/lib/auth';
 import { str } from '@/lib/format';
+import { makeTeamResetLink } from '@/lib/account';
+import { siteUrl } from '@/lib/paystack';
 
 // Team access. Only a Lord admin (role 'owner') can give, change or take away admin access.
 // Nobody can change their own access here, and there is always at least one active Lord admin.
@@ -58,4 +60,17 @@ export async function changeAdmin(form: FormData) {
   });
   if (result) back(result);
   back('Saved.', true);
+}
+
+/** A 1-hour password reset link for a team member who forgot their password (email reset is off for admin accounts). */
+export async function teamResetLink(form: FormData) {
+  const me = await requireOwner();
+  const id = str(form, 'id');
+  if (!UUID.test(id)) back('Choose a person.');
+  if (id === me.id) back('You are logged in, so use Change password on your My plan page.');
+  const a = await one<{ customer_id: string | null; name: string }>(
+    'select a.customer_id, coalesce(c.full_name, a.full_name) name from admins a left join customers c on c.id = a.customer_id where a.id = $1', [id]);
+  if (!a?.customer_id) back('This login is not linked to a WiFi account.');
+  const token = await makeTeamResetLink(a!.customer_id!, me.id);
+  redirect(`/admin/team?link=${encodeURIComponent(`${siteUrl()}/reset-password?t=${token}`)}&for=${encodeURIComponent(a!.name)}`);
 }

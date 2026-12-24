@@ -7,38 +7,36 @@ import { requireAdmin, requireOwner, signInAdmin, signOutAdmin } from '@/lib/aut
 import { parseCodes } from '@/lib/csv';
 import { normalisePhone, str } from '@/lib/format';
 import { setTestModeCookie, testMode } from '@/lib/mode';
+import { recordAttempt, tooManyFails } from '@/lib/attempts';
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 const UUID = /^[0-9a-f-]{36}$/;
 
 const ADMIN_MIN_PASSWORD = 10;
-const MAX_FAILS = 5; // per email or phone, per 15 minutes
 
 // security-reviewed: the login itself; checks the password, no session yet.
 export async function adminLogin(form: FormData) {
   const who = str(form, 'email').toLowerCase().slice(0, 200);
   const password = String(form.get('password') ?? '');
   const phone = who.includes('@') ? null : normalisePhone(who);
-  const key = phone ?? who;
-  const fails = await one<{ n: number }>(
-    `select count(*)::int n from admin_login_attempts where who = $1 and not ok and at > now() - interval '15 minutes'`, [key]);
-  if ((fails?.n ?? 0) >= MAX_FAILS) redirect('/admin/login?e=wait');
   // A login of its own (email + admin password), or one linked to a customer account
   // (that account's current email or phone, and its password).
-  const rows = await q<{ id: string; hash: string | null; linked: boolean }>(
-    `select a.id, coalesce(c.password_hash, a.password_hash) hash, a.customer_id is not null linked
+  const rows = await q<{ id: string; hash: string | null; customer_id: string | null }>(
+    `select a.id, coalesce(c.password_hash, a.password_hash) hash, a.customer_id
        from admins a left join customers c on c.id = a.customer_id
       where a.active and (
             (a.customer_id is null and a.email = $1)
          or (a.customer_id is not null and (lower(c.email) = $1 or ($2::text is not null and c.phone = $2))))`, [who, phone]);
-  let match: { id: string; linked: boolean } | null = null;
+  // Linked logins share the wrong-password counter with the customer login (/login).
+  const keys = [phone ?? who, ...rows.filter((r) => r.customer_id).map((r) => `customer:${r.customer_id}`)];
+  if (await tooManyFails(keys)) redirect('/admin/login?e=wait');
+  let match: { id: string; customer_id: string | null } | null = null;
   for (const r of rows) if (r.hash && await bcrypt.compare(password, r.hash)) { match = r; break; }
   if (rows.length === 0) await bcrypt.compare(password, DUMMY_HASH); // same time whether or not the login exists
-  await q('insert into admin_login_attempts (who, ok) values ($1, $2)', [key, Boolean(match)]);
-  await q(`delete from admin_login_attempts where at < now() - interval '1 day'`);
+  await recordAttempt(keys, Boolean(match));
   if (!match) redirect('/admin/login?e=1');
   // Customer passwords may be as short as 6; admin needs a stronger one.
-  if (match.linked && password.length < ADMIN_MIN_PASSWORD) redirect('/admin/login?e=short');
+  if (match.customer_id && password.length < ADMIN_MIN_PASSWORD) redirect('/admin/login?e=short');
   await signInAdmin(match.id);
   redirect('/admin');
 }

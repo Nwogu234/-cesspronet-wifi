@@ -74,3 +74,23 @@ for (let i = 0; i < 5; i++) await adminLogin('bob@test.local', 'wrongwrong' + i)
 const w = await adminLogin('bob@test.local', 'bobpassword12');
 ok((await text(w.p)).includes('Too many wrong tries'), 'locked after 5 wrong tries');
 await browser.close();
+
+// --- Second round: shared wrong-password limit, no email reset for admin accounts, Lord-made reset link.
+{
+  const b2 = await chromium.launch();
+  const page = async () => (await b2.newContext()).newPage();
+  // Paschal is still an active Lord admin. 5 wrong tries on the customer login lock the admin login too.
+  for (let i = 0; i < 5; i++) {
+    const p = await page(); await p.goto(`${B}/login`);
+    await p.fill('input[name=who]', i % 2 ? 'paschal@test.local' : '08031113720'); await p.fill('input[name=password]', 'nope' + i);
+    await p.getByRole('button', { name: /log in/i }).click(); await p.waitForLoadState('networkidle');
+  }
+  let p = await page(); await p.goto(`${B}/login`);
+  await p.fill('input[name=who]', 'paschal@test.local'); await p.fill('input[name=password]', 'longerpass123');
+  await p.getByRole('button', { name: /log in/i }).click(); await p.waitForLoadState('networkidle');
+  ok((await text(p)).includes('Too many wrong tries'), 'customer login locked after 5 wrong tries (email and phone share one counter)');
+  p = await page(); await p.goto(`${B}/admin/login`); await p.fill('#email', '08031113720'); await p.fill('#password', 'longerpass123');
+  await p.getByRole('button', { name: 'Log in' }).click(); await p.waitForLoadState('networkidle');
+  ok((await text(p)).includes('Too many wrong tries'), 'admin login shares the lock');
+  await b2.close();
+}
