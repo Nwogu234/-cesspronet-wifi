@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { isLordAdmin, requireAdmin, roleLabel } from '@/lib/auth';
 import { one } from '@/lib/db';
 import { modeSql, testMode } from '@/lib/mode';
 import { adminLogout, setTestMode } from '../actions';
@@ -39,10 +39,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       { href: '/admin/leads', label: 'Leads', badge: newLeads },
       { href: '/admin/jobs', label: 'Jobs' },
     ] },
+    ...(isLordAdmin(admin) ? [{ title: 'Settings', items: [{ href: '/admin/team', label: 'Team and access' }] }] : []),
   ];
   return (
     <div className="admin-shell">
-      <AdminNav groups={groups} name={admin.full_name} role={admin.role === 'owner' ? 'Owner' : 'Admin'}
+      <AdminNav groups={groups} name={admin.full_name} role={roleLabel(admin.role)}
         logout={<form action={adminLogout}><button className="admin-logout">Log out</button></form>} />
       <section className="admin-main">
         <form action={setTestMode} className={`mode-bar${test ? ' on' : ''}`}>
