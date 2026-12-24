@@ -20,6 +20,7 @@ export function InstallPrompt() {
   const [mode, setMode] = useState<'none' | 'button' | 'ios' | 'ios-other' | 'done'>('none');
   const [evt, setEvt] = useState<BIP | null>(null);
   const [guide, setGuide] = useState(false);
+  const [manual, setManual] = useState(false);
 
   useEffect(() => {
     const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
@@ -40,11 +41,17 @@ export function InstallPrompt() {
 
   const hide = () => { localStorage.setItem(HIDE_KEY, String(Date.now() + 7 * 86400_000)); setMode('none'); };
   const install = async () => {
-    if (!evt) return;
-    await evt.prompt();
-    const { outcome } = await evt.userChoice;
-    setEvt(null);
-    setMode(outcome === 'accepted' ? 'done' : 'none');
+    // The browser allows one prompt per page load. If it is gone or refuses, say how to install from the browser menu instead of doing nothing.
+    if (!evt) { setManual(true); return; }
+    try {
+      await evt.prompt();
+      const { outcome } = await evt.userChoice;
+      setEvt(null);
+      setMode(outcome === 'accepted' ? 'done' : 'none');
+    } catch {
+      setEvt(null);
+      setManual(true);
+    }
   };
 
   if (mode === 'none') return null;
@@ -54,7 +61,7 @@ export function InstallPrompt() {
       <div className="install-float" role="region" aria-label="Install the app">
         <div className="install-text">
           <strong>Get the Cesspro WiFi app</strong>
-          <span>{mode === 'ios-other' ? 'Open this page in Safari to install it.' : 'Buy plans faster and get plan reminders.'}</span>
+          <span>{manual ? 'Open your browser menu (⋮) and choose Install app or Add to Home screen.' : mode === 'ios-other' ? 'Open this page in Safari to install it.' : 'Buy plans faster and get plan reminders.'}</span>
         </div>
         {mode === 'button' && <button className="sm" onClick={install}>Install</button>}
         {mode === 'ios' && <button className="sm" onClick={() => setGuide(true)}>Install</button>}

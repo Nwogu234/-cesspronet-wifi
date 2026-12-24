@@ -11,6 +11,22 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+/** Rejects if the browser has not answered in time, so the button never sits on "Turning on…" for ever. */
+function within<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+/** Older Safari only supports the callback form of requestPermission. */
+function askPermission(): Promise<NotificationPermission> {
+  return new Promise((resolve) => {
+    const r = Notification.requestPermission(resolve);
+    if (r && typeof r.then === 'function') r.then(resolve, () => resolve(Notification.permission));
+  });
+}
+
 async function save(sub: PushSubscription, wantsPromos: boolean, lodge?: string) {
   const res = await fetch('/api/push/subscribe', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -47,13 +63,19 @@ export function PushOptIn({ publicKey, lodge, compact }: { publicKey: string; lo
   async function turnOn() {
     setError(''); setState('working');
     try {
-      if ((await Notification.requestPermission()) !== 'granted') { setState(Notification.permission === 'denied' ? 'blocked' : 'off'); return; }
-      const reg = await navigator.serviceWorker.ready;
-      const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
-      await save(sub, promos, lodge);
+      // The permission box waits for the guest, so it gets longer; the rest is the browser and our server.
+      const permission = await within(askPermission(), 120_000);
+      if (permission !== 'granted') {
+        if (permission === 'denied') setState('blocked');
+        else { setError('Alerts were not allowed. Tap Turn on alerts again and choose Allow.'); setState('off'); }
+        return;
+      }
+      const reg = await within(navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready), 15_000);
+      const sub = (await reg.pushManager.getSubscription()) ?? await within(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) }), 20_000);
+      await within(save(sub, promos, lodge), 15_000);
       setState('on');
     } catch {
-      setError('Could not turn on alerts. If you are not online yet, connect to the WiFi or mobile data first, then try again from My plan.');
+      setError('Could not turn on alerts on this phone. Check you are online and that notifications are allowed for this site, then try again from My plan.');
       setState('off');
     }
   }
