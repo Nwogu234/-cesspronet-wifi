@@ -20,7 +20,8 @@
 # The two values below: MKController's tunnel address (from the first input rule, "accept from MKController")
 # and the admin LAN range Paschal uses on site (leave it as is, or empty, if there is none: then only MKController
 # can reach these logins, until the tunnel adds Paschal's and Muse's own logins).
-# Paste the top section (the :local and :if lines) together with each block: terminal variables do not carry over.
+# Terminal :local values only last inside { }: paste each block wrapped in braces, with the top lines repeated
+# inside, e.g.  { :local mkc "x/32" ... /ip service set www address=$mkc }
 
 :local mkc "MKC_TUNNEL_ADDRESS/32"
 :if ($mkc = "MKC_TUNNEL_ADDRESS/32") do={ :error "fill in the MKController tunnel address first" }
