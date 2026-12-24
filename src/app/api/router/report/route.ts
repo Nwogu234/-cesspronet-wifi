@@ -1,0 +1,19 @@
+// auth: per-router agent token (Bearer cra_...), checked by routerFromRequest.
+import { NextResponse, type NextRequest } from 'next/server';
+import { claimCommands, routerFromRequest, saveReport, type Report } from '@/lib/routers';
+
+const MAX_BYTES = 4_000_000;
+
+/** A router (or the tunnel worker for it) reports its state; the reply carries any commands waiting for it. */
+export async function POST(req: NextRequest) {
+  const router = await routerFromRequest(req.headers.get('authorization'));
+  if (!router) return NextResponse.json({ ok: false }, { status: 401 });
+  const raw = await req.text();
+  if (raw.length > MAX_BYTES) return NextResponse.json({ ok: false, error: 'too big' }, { status: 413 });
+  let body: Report;
+  try { body = JSON.parse(raw); } catch { return NextResponse.json({ ok: false, error: 'bad json' }, { status: 400 }); }
+  if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'bad json' }, { status: 400 });
+  const saved = await saveReport(router.id, body);
+  const commands = await claimCommands(router.id);
+  return NextResponse.json({ ok: true, saved, commands });
+}

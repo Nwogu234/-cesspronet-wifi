@@ -22,6 +22,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       { href: '/admin/upload', label: 'Upload codes' },
       { href: '/admin/plans', label: 'Plans' },
       { href: '/admin/lodges', label: 'Lodges and routers' },
+      { href: '/admin/routers', label: 'Router panel' },
       { href: '/admin/disable', label: 'Codes to disable', badge: disable },
     ] },
     { title: 'Sales and customers', items: [
