@@ -1,0 +1,30 @@
+[Unit]
+Description=Cesspro router panel tunnel worker
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target
+ConditionPathExists=/etc/cesspro/worker.json
+
+[Service]
+User=cesspro-worker
+# The secrets file stays root-only (0600); systemd hands this one service a private copy.
+LoadCredential=worker.json:/etc/cesspro/worker.json
+ExecStart=/usr/bin/python3 -I /opt/cesspro/cesspro-worker.py
+Restart=always
+RestartSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

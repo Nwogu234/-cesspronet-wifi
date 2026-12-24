@@ -1,0 +1,104 @@
+'use server';
+import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { one, q } from '@/lib/db';
+import { requireOwner } from '@/lib/auth';
+import { str } from '@/lib/format';
+import { testMode } from '@/lib/mode';
+import { flagCommands } from '@/lib/router-flags';
+import { newAgentToken, newCodes, TOKEN_COOKIE } from '@/lib/routers';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const NAME = /^[A-Za-z0-9]{1,64}$/;
+
+const back = (lodgeId: string, msg?: string, ok = false) =>
+  redirect(`/admin/routers/${lodgeId}${msg ? `?${ok ? 'ok' : 'e'}=${encodeURIComponent(msg)}` : ''}`);
+
+/** The router row for a lodge, made on first use. */
+async function routerFor(lodgeId: string): Promise<string> {
+  if (!UUID.test(lodgeId)) redirect('/admin/routers');
+  const lodge = await one('select 1 from lodges where id = $1', [lodgeId]);
+  if (!lodge) redirect('/admin/routers');
+  const r = await one<{ id: string }>(
+    `insert into routers (lodge_id) values ($1) on conflict (lodge_id) do update set lodge_id = excluded.lodge_id returning id`, [lodgeId]);
+  return r!.id;
+}
+
+/** New agent token for a lodge's router. The old one stops working at once. Shown to the owner once. */
+export async function issueAgentToken(form: FormData) {
+  await requireOwner();
+  const lodgeId = str(form, 'lodge_id');
+  const routerId = await routerFor(lodgeId);
+  const { token, hash } = newAgentToken();
+  await q('update routers set agent_token_hash = $2, token_created_at = now() where id = $1', [routerId, hash]);
+  // Handed to the page in a short-lived cookie, never in the address bar.
+  (await cookies()).set(TOKEN_COOKIE, token, { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: `/admin/routers/${lodgeId}`, maxAge: 120 });
+  back(lodgeId, 'New router key made. Copy it now: it is shown only once.', true);
+}
+
+async function queue(lodgeId: string, kind: string, payload: object, adminId: string) {
+  const routerId = await routerFor(lodgeId);
+  await q('insert into router_commands (router_id, kind, payload, requested_by) values ($1, $2, $3::jsonb, $4)',
+    [routerId, kind, JSON.stringify(payload), adminId]);
+  const r = await one<{ agent_token_hash: string | null }>('select agent_token_hash from routers where id = $1', [routerId]);
+  await flagCommands(r?.agent_token_hash ?? null);
+  revalidatePath(`/admin/routers/${lodgeId}`);
+}
+
+/** Disable, enable or end the session of one code on the router. */
+export async function userAction(form: FormData) {
+  const admin = await requireOwner();
+  const lodgeId = str(form, 'lodge_id'), name = str(form, 'name'), kind = str(form, 'kind');
+  if (!NAME.test(name) || !['disable_user', 'enable_user', 'kick'].includes(kind)) back(lodgeId, 'That action is not allowed.');
+  await queue(lodgeId, kind, { name }, admin.id);
+  back(lodgeId, 'Sent to the router. It runs at the router’s next check-in.', true);
+}
+
+/** Adds data and/or time to one code. */
+export async function topUp(form: FormData) {
+  const admin = await requireOwner();
+  const lodgeId = str(form, 'lodge_id'), name = str(form, 'name');
+  const addMb = Math.trunc(Number(str(form, 'add_mb') || 0));
+  const addMinutes = Math.trunc(Number(str(form, 'add_hours') || 0) * 60);
+  if (!NAME.test(name)) back(lodgeId, 'Choose a code.');
+  if (!(addMb >= 0 && addMb <= 100_000 && addMinutes >= 0 && addMinutes <= 60 * 24 * 31) || (addMb === 0 && addMinutes === 0)) {
+    back(lodgeId, 'Enter up to 100,000 MB and up to 744 hours, more than zero in total.');
+  }
+  await queue(lodgeId, 'top_up', { name, add_mb: addMb, add_minutes: addMinutes }, admin.id);
+  back(lodgeId, 'Top-up sent to the router.', true);
+}
+
+const PROFILE = /^[A-Za-z0-9 _.-]{1,64}$/;
+
+/** Makes new codes on the router for one plan. They join the shop's stock once the router confirms them. */
+export async function createCodes(form: FormData) {
+  const admin = await requireOwner();
+  const lodgeId = str(form, 'lodge_id'), planId = str(form, 'plan_id');
+  const count = Math.trunc(Number(str(form, 'count')));
+  if (!UUID.test(planId) || !(count >= 1 && count <= 200)) back(lodgeId, 'Choose a plan and a number from 1 to 200.');
+  const plan = await one<{ lodge: string; plan: string; profile: string; minutes: number | null }>(
+    `select l.name lodge, p.name plan, p.router_profile_name profile, p.duration_minutes minutes
+       from plans p join lodges l on l.id = p.lodge_id where p.id = $1 and p.lodge_id = $2`, [planId, lodgeId]);
+  if (!plan) back(lodgeId, 'That plan is not at this lodge.');
+  // Staff can edit the profile name, and it goes into a router command, so only plain names pass.
+  if (!PROFILE.test(plan!.profile ?? '')) back(lodgeId, 'This plan has no valid router profile name. Fix it on the Plans page first.');
+  const routerId = await routerFor(lodgeId);
+  const names = await newCodes(lodgeId, routerId, count);
+  const hours = plan!.minutes ? Math.round(plan!.minutes / 60) : null;
+  const batch = `PANEL-${new Date().toISOString().slice(0, 10)}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  await queue(lodgeId, 'create_users', {
+    lodge: plan!.lodge, plan: plan!.plan, profile: plan!.profile, batch, names, is_test: await testMode(),
+    // the comment Muse's expiry script expects on every new code
+    comment: `NEWPLAN:${plan!.profile}${hours ? `;HRS:${hours}` : ''}`,
+  }, admin.id);
+  back(lodgeId, `${count} new codes sent to the router (batch ${batch}). They go on sale once the router confirms them.`, true);
+}
+
+/** Withdraws a command the router has not picked up yet. */
+export async function cancelCommand(form: FormData) {
+  await requireOwner();
+  const lodgeId = str(form, 'lodge_id'), id = str(form, 'id');
+  if (UUID.test(id)) await q(`update router_commands set status = 'cancelled', done_at = now() where id = $1 and status = 'queued'`, [id]);
+  back(lodgeId, 'Cancelled.', true);
+}
