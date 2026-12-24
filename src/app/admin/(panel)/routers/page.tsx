@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { requireAdmin } from '@/lib/auth';
 import { q } from '@/lib/db';
 import { when } from '@/lib/format';
 
@@ -6,6 +7,7 @@ type Row = { lodge_id: string; lodge: string; active: boolean; last_seen_at: Dat
   users: number; routeros_version: string | null; board: string | null; has_token: boolean; queued: number; failed: number };
 
 export default async function Routers() {
+  await requireAdmin();
   const rows = await q<Row>(
     `select l.id lodge_id, l.name lodge, l.active, r.last_seen_at, r.last_seen_at > now() - interval '5 minutes' online, r.active_sessions,
             (select count(*)::int from router_users u where u.router_id = r.id) users, r.routeros_version, r.board,

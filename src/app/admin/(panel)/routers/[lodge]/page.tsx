@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { currentAdmin } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
 import { one, q } from '@/lib/db';
 import { when } from '@/lib/format';
 import { flagWatching } from '@/lib/router-flags';
@@ -33,12 +33,13 @@ function span(seconds: number | string | null): string {
 const KIND: Record<string, string> = { create_users: 'Create codes', top_up: 'Top up', disable_user: 'Disable', enable_user: 'Enable', kick: 'End session' };
 
 export default async function RouterPage({ params, searchParams }: { params: Promise<{ lodge: string }>; searchParams: Promise<{ e?: string; ok?: string; q?: string }> }) {
+  const admin = await requireAdmin();
   const { lodge: lodgeId } = await params;
   const sp = await searchParams;
   if (!UUID.test(lodgeId)) notFound();
   const lodge = await one<{ name: string }>('select name from lodges where id = $1', [lodgeId]);
   if (!lodge) notFound();
-  const owner = (await currentAdmin())?.role === 'owner';
+  const owner = admin.role === 'owner';
   const token = owner ? (await cookies()).get(TOKEN_COOKIE)?.value : undefined;
   const r = await one<Router & { agent_token_hash: string | null }>(
     `select id, agent_token_hash, last_seen_at, coalesce(last_seen_at > now() - interval '5 minutes', false) online, identity, routeros_version, board, uptime_seconds,
