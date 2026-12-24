@@ -1,4 +1,4 @@
-import { Pool, type QueryResultRow } from 'pg';
+import { Pool, type PoolClient, type QueryResultRow } from 'pg';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -26,4 +26,20 @@ export async function q<T extends QueryResultRow = QueryResultRow>(text: string,
 export async function one<T extends QueryResultRow = QueryResultRow>(text: string, params: unknown[] = []): Promise<T | null> {
   const rows = await q<T>(text, params);
   return rows[0] ?? null;
+}
+
+/** Runs fn inside one transaction: everything it does is kept, or none of it. */
+export async function tx<T>(fn: (run: <R extends QueryResultRow = QueryResultRow>(text: string, params?: unknown[]) => Promise<R[]>) => Promise<T>): Promise<T> {
+  const c: PoolClient = await pool().connect();
+  try {
+    await c.query('begin');
+    const out = await fn(async (text, params = []) => (await c.query(text, params as never[])).rows);
+    await c.query('commit');
+    return out;
+  } catch (e) {
+    await c.query('rollback').catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
 }

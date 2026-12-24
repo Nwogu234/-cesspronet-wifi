@@ -49,9 +49,14 @@
       http-data=$body output=user as-value]->"data")
   } on-error={ :return "" }
   :local cmds ([:deserialize from=json value=$reply]->"commands")
+  # Ids already run since boot (in memory only), so a command offered twice never runs twice.
+  :global cpDone
+  :if ([:typeof $cpDone] != "array") do={ :set cpDone [:toarray ""] }
   :foreach c in=$cmds do={
     :local ok true; :local msg "done"
     :local p ($c->"payload"); :local kind ($c->"kind")
+    # Payload values are only ever passed as values to commands below, never run as script text.
+    :if ([:len [:find $cpDone ($c->"id")]] > 0) do={ :set kind "already-done"; :set msg "already run" }
     :do {
       :if ($kind = "disable_user") do={
         /ip hotspot user set [find name=($p->"name")] disabled=yes
@@ -82,6 +87,10 @@
         :foreach n in=($p->"names") do={ /ip hotspot user add name=$n profile=($p->"profile") comment=($p->"comment") }
       }
     } on-error={ :set ok false; :set msg "router refused the command" }
+    :if ($kind != "already-done") do={
+      :set cpDone ($cpDone, ($c->"id"))
+      :if ([:len $cpDone] > 100) do={ :set cpDone [:pick $cpDone ([:len $cpDone] - 100) [:len $cpDone]] }
+    }
     :do {
       /tool fetch url=($cpSite . "/api/router/commands") http-method=post http-header-field=($auth . ",Content-Type: application/json")
         http-data=[:serialize to=json value={"id"=($c->"id"); "ok"=$ok; "result"=$msg}] output=user as-value

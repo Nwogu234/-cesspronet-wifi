@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { one, q } from '@/lib/db';
+import { one, q, tx } from '@/lib/db';
 
 // ---------------------------------------------------------------- tokens
 
@@ -95,6 +95,7 @@ export type Report = {
 export async function saveReport(routerId: string, r: Report): Promise<{ sessions: number; users: number | null }> {
   const clock = parseRouterTime(r.clock);
   const sessions = Array.isArray(r.sessions) ? r.sessions.slice(0, 1000) : [];
+  return tx(async (q) => {
   await q(
     `update routers set last_seen_at = now(), identity = coalesce($2, identity), routeros_version = coalesce($3, routeros_version),
             board = coalesce($4, board), uptime_seconds = $5, cpu_load = $6, router_clock = $7,
@@ -140,6 +141,7 @@ export async function saveReport(routerId: string, r: Report): Promise<{ session
     await q(`delete from router_traffic where router_id = $1 and at < now() - interval '35 days'`, [routerId]);
   }
   return { sessions: s.length, users: userCount };
+  });
 }
 
 // ---------------------------------------------------------------- commands
@@ -148,11 +150,13 @@ export type Command = { id: string; kind: string; payload: Record<string, unknow
 
 /** Hands the router its queued commands, oldest first, and marks them sent. */
 export async function claimCommands(routerId: string): Promise<Command[]> {
-  // A command sent but never answered for 10 minutes is offered again (the router may have restarted).
+  // A command sent but never answered for 10 minutes is offered again (the router may have restarted),
+  // but only kinds that are safe to run twice. A stale top_up or create_users stays 'sent' for an admin to check.
   return q<Command>(
     `update router_commands set status = 'sent', sent_at = now()
       where id in (select id from router_commands
-                    where router_id = $1 and (status = 'queued' or (status = 'sent' and sent_at < now() - interval '10 minutes'))
+                    where router_id = $1 and (status = 'queued' or (status = 'sent' and sent_at < now() - interval '10 minutes'
+                                                       and kind in ('disable_user', 'enable_user', 'kick')))
                     order by requested_at limit 20 for update skip locked)
       returning id, kind::text, payload`, [routerId]);
 }

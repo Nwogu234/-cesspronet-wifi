@@ -69,6 +69,8 @@ export async function topUp(form: FormData) {
   back(lodgeId, 'Top-up sent to the router.', true);
 }
 
+const PROFILE = /^[A-Za-z0-9 _.-]{1,64}$/;
+
 /** Makes new codes on the router for one plan. They join the shop's stock once the router confirms them. */
 export async function createCodes(form: FormData) {
   const admin = await requireOwner();
@@ -79,6 +81,8 @@ export async function createCodes(form: FormData) {
     `select l.name lodge, p.name plan, p.router_profile_name profile, p.duration_minutes minutes
        from plans p join lodges l on l.id = p.lodge_id where p.id = $1 and p.lodge_id = $2`, [planId, lodgeId]);
   if (!plan) back(lodgeId, 'That plan is not at this lodge.');
+  // Staff can edit the profile name, and it goes into a router command, so only plain names pass.
+  if (!PROFILE.test(plan!.profile ?? '')) back(lodgeId, 'This plan has no valid router profile name. Fix it on the Plans page first.');
   const routerId = await routerFor(lodgeId);
   const names = await newCodes(lodgeId, routerId, count);
   const hours = plan!.minutes ? Math.round(plan!.minutes / 60) : null;
