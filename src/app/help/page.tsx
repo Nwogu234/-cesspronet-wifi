@@ -1,6 +1,6 @@
 import { hotspotLoginUrl } from '@/lib/format';
+import { ContactLinks } from '../contact-links';
 export default function Help() {
-  const wa = (process.env.SUPPORT_WHATSAPP ?? '').replace(/\D/g, '');
   return (
     <>
       <h1>Help</h1>
@@ -23,7 +23,8 @@ export default function Help() {
         <h2>I paid but did not get a code</h2>
         <p>Do not pay again. Open <a href="/my-plan">My plan</a>. Your code appears there as soon as the payment is confirmed. Bank transfers can take a few minutes.</p>
         <h2>Contact us</h2>
-        {wa ? <p><a className="btn" href={`https://wa.me/${wa}`}>Message us on WhatsApp</a></p> : <p>Ask at the lodge front desk.</p>}
+        <p>Tell us your lodge and, if you paid, the payment reference from your receipt.</p>
+        <ContactLinks subject="WiFi help" />
       </div>
     </>
   );

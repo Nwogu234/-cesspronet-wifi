@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { prettyPhone, telHref, type Contact } from '@/lib/contact';
 
 type Item = { href: string; label: string };
 
@@ -52,12 +53,18 @@ export function SiteNav({ logo, loggedIn }: { logo: string | null; loggedIn: boo
   );
 }
 
-export function SiteFooter() {
+export function SiteFooter({ contact }: { contact: Contact }) {
   const home = usePathname() === '/';
   return (
     <footer className="foot">
       © {new Date().getFullYear()} Cesspro Networks · <Link href="/privacy">Privacy</Link>
       {home ? <> · <a href="#quote">Get a quote</a></> : <> · <Link href="/how-it-works">How it works</Link> · <Link href="/help">Help</Link> · <Link href="/">Cesspro Networks</Link></>}
+      {(contact.email || contact.phones.length > 0) && (
+        <div style={{ marginTop: 6 }}>
+          Contact us:{contact.email && <> <a href={`mailto:${contact.email}`}>{contact.email}</a></>}
+          {contact.phones.map((p) => <span key={p}> · <a href={telHref(p)}>{prettyPhone(p)}</a></span>)}
+        </div>
+      )}
     </footer>
   );
 }

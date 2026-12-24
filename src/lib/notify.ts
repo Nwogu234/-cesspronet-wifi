@@ -1,5 +1,11 @@
 import 'server-only';
 import { q } from './db';
+import { contactDetails, prettyPhone } from './contact';
+
+function supportLine() {
+  const c = contactDetails();
+  return [c.email, ...c.phones.map(prettyPhone)].filter(Boolean).join(' / ') || 'the lodge front desk';
+}
 
 type Result = { ok: boolean; error?: string };
 
@@ -36,7 +42,7 @@ async function email(to: string, subject: string, text: string): Promise<Result>
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${k}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: process.env.EMAIL_FROM, to, subject, text }),
+      body: JSON.stringify({ from: process.env.EMAIL_FROM, to, subject, text, ...(contactDetails().email ? { reply_to: contactDetails().email } : {}) }),
     });
     if (!res.ok) return { ok: false, error: `email ${res.status}: ${(await res.text()).slice(0, 300)}` };
     return { ok: true };
@@ -61,7 +67,7 @@ export async function deliverCode(o: { orderId: string; codeId: string; code: st
   }
   if (o.email && process.env.RESEND_API_KEY) {
     const r = await email(o.email, 'Your Cesspro Networks WiFi code',
-      `Your WiFi code: ${shown}\nPlan: ${o.plan}\nLodge: ${o.lodge}\n\nConnect to the Cesspro Networks WiFi at ${o.lodge} and enter the code on the login page.`);
+      `Your WiFi code: ${shown}\nPlan: ${o.plan}\nLodge: ${o.lodge}\n\nConnect to the Cesspro Networks WiFi at ${o.lodge} and enter the code on the login page.\n\nNeed help? Reply to this email or contact ${supportLine()}.`);
     await log(o.orderId, 'email', o.email, r);
     sent ||= r.ok;
   }
