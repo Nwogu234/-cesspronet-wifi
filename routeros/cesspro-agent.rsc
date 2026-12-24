@@ -9,6 +9,11 @@
 #   - Nothing is written to flash on each cycle: results stay in memory (fetch output=user, global variables).
 #   - Failures are silent: no log line every 30 seconds onto a nearly full flash.
 #   - Existing profiles, codes and Muse's v3 expiry script are never edited or deleted.
+#   - Every fetch checks the site's certificate (check-certificate=yes-without-crl). The router must trust the
+#     site's CA: RouterOS 7.25's built-in trust anchors, or import the CA first. Never switch the check off.
+#
+# The key: it sits in this script and in a global, readable only by this router's admins. Never paste it into
+# chat or Slack. Rotate it from Admin > Router panel > Router key whenever anyone with router access leaves.
 #
 # Every 30 s  cesspro-poll  : GET /api/router/poll -> "-" nothing, "r" send a report, "c" run commands then report.
 # Every 30 min cesspro-report: full report (sessions, hotspot users, counters, clock), then any commands it returns.
@@ -46,7 +51,7 @@
   :local reply
   :do {
     :set reply ([/tool fetch url=($cpSite . "/api/router/report") http-method=post http-header-field=($auth . ",Content-Type: application/json")
-      http-data=$body output=user as-value]->"data")
+      http-data=$body check-certificate=yes-without-crl output=user as-value]->"data")
   } on-error={ :return "" }
   :local cmds ([:deserialize from=json value=$reply]->"commands")
   # Ids already run since boot (in memory only), so a command offered twice never runs twice.
@@ -66,7 +71,7 @@
       :if ($kind = "kick") do={ /ip hotspot active remove [find user=($p->"name")] }
       :if ($kind = "top_up") do={
         :local id [/ip hotspot user find name=($p->"name")]
-        :if ([:len $id] = 0) do={ :error "no such code" }
+        :if ([:len $id] = 0) do={ :set msg "no such code on this router"; :error $msg }
         :local mb [:tonum ($p->"add_mb")]
         :if ($mb > 0) do={
           :local lim [/ip hotspot user get $id limit-bytes-total]
@@ -75,25 +80,25 @@
         :local mins [:tonum ($p->"add_minutes")]
         :if ($mins > 0) do={
           # Moving the EXP stamp and its expiry alarm belongs to Muse's v3 script.
-          :if ([:len [/system script find name="cesspro-extend"]] = 0) do={ :error "time top-up needs cesspro-extend (Muse)" }
+          :if ([:len [/system script find name="cesspro-extend"]] = 0) do={ :set msg "time top-up needs the cesspro-extend script (Muse)"; :error $msg }
           :global cpExtendName ($p->"name"); :global cpExtendMinutes $mins
           /system script run cesspro-extend
         }
       }
       :if ($kind = "create_users") do={
         :foreach n in=($p->"names") do={
-          :if ([:len [/ip hotspot user find name=$n]] > 0) do={ :error ("code already on router: " . $n) }
+          :if ([:len [/ip hotspot user find name=$n]] > 0) do={ :set msg ("code already on router: " . $n . " (nothing was added)"); :error $msg }
         }
         :foreach n in=($p->"names") do={ /ip hotspot user add name=$n profile=($p->"profile") comment=($p->"comment") }
       }
-    } on-error={ :set ok false; :set msg "router refused the command" }
+    } on-error={ :set ok false; :if ($msg = "done") do={ :set msg "router refused the command" } }
     :if ($kind != "already-done") do={
       :set cpDone ($cpDone, ($c->"id"))
       :if ([:len $cpDone] > 100) do={ :set cpDone [:pick $cpDone ([:len $cpDone] - 100) [:len $cpDone]] }
     }
     :do {
       /tool fetch url=($cpSite . "/api/router/commands") http-method=post http-header-field=($auth . ",Content-Type: application/json")
-        http-data=[:serialize to=json value={"id"=($c->"id"); "ok"=$ok; "result"=$msg}] output=user as-value
+        http-data=[:serialize to=json value={"id"=($c->"id"); "ok"=$ok; "result"=$msg}] check-certificate=yes-without-crl output=user as-value
     } on-error={}
   }
   # anything that changed is reported straight away on the next poll cycle
@@ -104,7 +109,7 @@
   :global cpSite; :global cpKey; :global cpReportSoon
   :local flag "-"
   :do {
-    :set flag ([/tool fetch url=($cpSite . "/api/router/poll") http-header-field=("Authorization: Bearer " . $cpKey) output=user as-value]->"data")
+    :set flag ([/tool fetch url=($cpSite . "/api/router/poll") http-header-field=("Authorization: Bearer " . $cpKey) check-certificate=yes-without-crl output=user as-value]->"data")
   } on-error={ :return "" }
   :if ($flag = "c" || $flag = "r" || $cpReportSoon = true) do={
     :set cpReportSoon false

@@ -157,7 +157,7 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
                 {c.kind === 'top_up' && <span className="muted"> +{c.payload.add_mb ?? 0} MB, +{Math.round((c.payload.add_minutes ?? 0) / 60)} h</span>}</td>
               <td>{c.by}</td>
               <td>{c.status === 'done' ? <span className="tag ok">Done {when(c.done_at)}</span>
-                : c.status === 'failed' ? <span className="tag bad" title={JSON.stringify(c.result)}>Failed</span>
+                : c.status === 'failed' ? <><span className="tag bad">Failed</span>{typeof c.result === 'string' && <span className="muted"> {c.result}</span>}</>
                 : c.status === 'cancelled' ? <span className="tag">Cancelled</span>
                 : <>{c.status === 'sent' ? <span className="tag warn">With the router</span> : <span className="tag">Waiting</span>}
                     {owner && c.status === 'queued' && <form action={cancelCommand} className="inline"><input type="hidden" name="lodge_id" value={lodgeId} />
