@@ -9,6 +9,7 @@ import { beginCheckout, orderByReference, settle } from '@/lib/orders';
 import { payVia } from '@/lib/paystack';
 import { testMode } from '@/lib/mode';
 import { sendVerifyEmail } from '@/lib/account';
+import { recordAttempt, tooManyFails } from '@/lib/attempts';
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 
@@ -91,8 +92,12 @@ export async function login(form: FormData) {
     ? await one<{ id: string; password_hash: string }>('select id, password_hash from customers where lower(email) = lower($1)', [who])
     : phone ? await one<{ id: string; password_hash: string }>('select id, password_hash from customers where phone = $1', [phone]) : null;
   // compare even when the account is missing, so the response time does not reveal which phones have accounts
-  const ok = await bcrypt.compare(password, row?.password_hash ?? DUMMY_HASH);
   const plan = UUID.test(str(form, 'plan')) ? `&plan=${str(form, 'plan')}` : '';
+  // One wrong-password counter per account, shared with the admin login; unknown accounts count by what was typed.
+  const keys = [row ? `customer:${row.id}` : (phone ?? who.toLowerCase()).slice(0, 200)];
+  if (await tooManyFails(keys)) redirect(`/login?e=wait&next=${encodeURIComponent(next)}${plan}`);
+  const ok = await bcrypt.compare(password, row?.password_hash ?? DUMMY_HASH);
+  await recordAttempt(keys, Boolean(row && ok));
   if (!row || !ok) redirect(`/login?e=1&next=${encodeURIComponent(next)}${plan}`);
   await afterSignIn(row.id, form, next);
 }

@@ -8,7 +8,7 @@ import { Notices } from '../notices';
 import { PushOptIn } from '../push-optin';
 import { one } from '@/lib/db';
 import { saveEmailPrefs } from './actions';
-import { resendVerify, setEmail } from '../account-actions';
+import { changePassword, resendVerify, setEmail } from '../account-actions';
 
 function left(seconds: string | null, bytes: string | null): string | null {
   const parts: string[] = [];
@@ -17,7 +17,7 @@ function left(seconds: string | null, bytes: string | null): string | null {
   return parts.length ? parts.join(' · ') + ' left' : null;
 }
 
-export default async function MyPlan({ searchParams }: { searchParams: Promise<{ emailsaved?: string; email?: string; reset?: string }> }) {
+export default async function MyPlan({ searchParams }: { searchParams: Promise<{ emailsaved?: string; email?: string; reset?: string; pw?: string }> }) {
   const sp = await searchParams;
   const customer = await requireCustomer('/my-plan');
   const orders = await ordersForCustomer(customer.id, await testMode());
@@ -84,6 +84,19 @@ export default async function MyPlan({ searchParams }: { searchParams: Promise<{
       {orders.length > 0 && !orders.some((o) => o.last_synced_at) && (
         <div className="note">This page shows what each plan includes. It cannot show how much time or data you have left yet. Your time starts counting on the WiFi itself, from the moment you first log in with the code.</div>
       )}
+      <details className="card" id="password" open={Boolean(sp.pw)}>
+        <summary><strong>Change password</strong></summary>
+        {sp.pw && <div className="note">{sp.pw}</div>}
+        <form action={changePassword} style={{ marginTop: 8 }}>
+          <label htmlFor="pw-current">Current password</label>
+          <input id="pw-current" name="current" type="password" autoComplete="current-password" required />
+          <label htmlFor="pw-new">New password</label>
+          <input id="pw-new" name="password" type="password" autoComplete="new-password" minLength={6} required />
+          <label htmlFor="pw-new2">New password again</label>
+          <input id="pw-new2" name="password2" type="password" autoComplete="new-password" minLength={6} required />
+          <p><button className="alt sm">Change password</button></p>
+        </form>
+      </details>
     </>
   );
 }

@@ -34,7 +34,7 @@ export default function TeamGuide() {
       <p className="muted">The page customers see is <Link href="/how-it-works">How it works</Link>. Share that link with guests.</p>
 
       <h2 id="admin">The admin side</h2>
-      <p className="muted">Log in at <Link href="/admin">/admin</Link>. The owner can do everything. Admins can do everything except add or remove lodges and mark refunds.</p>
+      <p className="muted">Log in at <Link href="/admin">/admin</Link>. A Lord admin can do everything, including giving other people admin access on the Team page. Admins can do everything except manage the team, add or remove lodges and mark refunds.</p>
       <div className="card">
         <h3>1. Lodges</h3>
         <p>One lodge is one router. Add a lodge, rename it, switch it off, or delete it. A lodge with sales can only be switched off, so its history is kept.</p>

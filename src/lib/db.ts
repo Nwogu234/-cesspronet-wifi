@@ -28,12 +28,12 @@ export async function one<T extends QueryResultRow = QueryResultRow>(text: strin
   return rows[0] ?? null;
 }
 
-/** Runs fn inside one transaction: everything it does is kept, or none of it. */
-export async function tx<T>(fn: (run: <R extends QueryResultRow = QueryResultRow>(text: string, params?: unknown[]) => Promise<R[]>) => Promise<T>): Promise<T> {
-  const c: PoolClient = await pool().connect();
+/** Runs fn inside one transaction on one connection; rolls back if it throws. */
+export async function tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool().connect();
   try {
     await c.query('begin');
-    const out = await fn(async (text, params = []) => (await c.query(text, params as never[])).rows);
+    const out = await fn(c);
     await c.query('commit');
     return out;
   } catch (e) {

@@ -106,7 +106,8 @@ export function isWorker(auth: string | null): boolean {
 export async function saveReport(routerId: string, r: Report): Promise<{ sessions: number; users: number | null }> {
   const clock = parseRouterTime(r.clock);
   const sessions = Array.isArray(r.sessions) ? r.sessions.slice(0, 1000) : [];
-  return tx(async (q) => {
+  return tx(async (c) => {
+  const q = async (text: string, params: unknown[] = []) => (await c.query(text, params as never[])).rows;
   await q(
     `update routers set last_seen_at = now(), identity = coalesce($2, identity), routeros_version = coalesce($3, routeros_version),
             board = coalesce($4, board), uptime_seconds = $5, cpu_load = $6, router_clock = $7,

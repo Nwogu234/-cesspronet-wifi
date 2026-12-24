@@ -9,7 +9,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   return (
     <div className="card narrow">
       <h1>Welcome back.</h1>
-      {sp.e && <div className="note bad">That email or phone number and password do not match. Please try again.</div>}
+      {sp.e && <div className="note bad">{sp.e === 'wait' ? 'Too many wrong tries. Wait 15 minutes, then try again.' : 'That email or phone number and password do not match. Please try again.'}</div>}
       <form action={login}>
         <input type="hidden" name="next" value={next} />
         {plan && <input type="hidden" name="plan" value={plan} />}
