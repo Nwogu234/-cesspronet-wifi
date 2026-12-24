@@ -47,8 +47,8 @@ echo "== firewall: add WireGuard, let admins reach routers through the tunnel, n
 # Oracle's image already rejects everything else on INPUT and FORWARD; these rules go in front of that.
 iptables -C INPUT -p udp --dport ${WG_PORT} -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -p udp --dport ${WG_PORT} -j ACCEPT
 iptables -C FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-iptables -C FORWARD -i wg0 -o wg0 -s ${ADMINS} -d ${ROUTERS} -p tcp -m multiport --dports 443,8291 -j ACCEPT 2>/dev/null \
-  || iptables -I FORWARD 2 -i wg0 -o wg0 -s ${ADMINS} -d ${ROUTERS} -p tcp -m multiport --dports 443,8291 -j ACCEPT
+iptables -C FORWARD -i wg0 -o wg0 -s ${ADMINS} -d ${ROUTERS} -p tcp -m multiport --dports 8443,8291 -j ACCEPT 2>/dev/null \
+  || iptables -I FORWARD 2 -i wg0 -o wg0 -s ${ADMINS} -d ${ROUTERS} -p tcp -m multiport --dports 8443,8291 -j ACCEPT
 netfilter-persistent save
 
 echo "== worker"
