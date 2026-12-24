@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ContactLinks } from '../contact-links';
 
 export const metadata: Metadata = { title: 'How it works · Cesspro Networks WiFi' };
 
 export default function HowItWorks() {
-  const wa = (process.env.SUPPORT_WHATSAPP ?? '').replace(/\D/g, '');
   return (
     <div className="guide">
       <section className="hero">
@@ -50,7 +50,7 @@ export default function HowItWorks() {
       </div>
       <div className="card">
         <h3>Need help?</h3>
-        {wa ? <p><a href={`https://wa.me/${wa}`}>Message us on WhatsApp</a>, or ask at the front desk.</p> : <p>Ask at the lodge front desk, or see the <Link href="/help">Help page</Link>.</p>}
+        <ContactLinks subject="WiFi help" />
       </div>
     </div>
   );

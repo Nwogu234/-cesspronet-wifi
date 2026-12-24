@@ -5,6 +5,7 @@ import { hotspotLoginUrl, naira, when } from '@/lib/format';
 import { settle } from '@/lib/orders';
 import { vapidPublicKey } from '@/lib/push';
 import { PushOptIn } from '../../push-optin';
+import { ContactLinks } from '../../contact-links';
 
 export default async function Callback({ searchParams }: { searchParams: Promise<{ reference?: string; trxref?: string }> }) {
   const sp = await searchParams;
@@ -32,6 +33,7 @@ export default async function Callback({ searchParams }: { searchParams: Promise
         {order.code && (
           <p style={{ textAlign: 'center', marginTop: 18 }}>
             <a className="btn" href={`${hotspotLoginUrl(order.hotspot_login_url)}?username=${encodeURIComponent(order.code)}${order.code_password ? `&password=${encodeURIComponent(order.code_password)}` : ''}`}>Connect now</a>
+            <br /><span className="muted" style={{ fontSize: 14 }}>Only opens when you are on the {order.lodge_name} WiFi.</span>
           </p>
         )}
         <div className="note">
@@ -48,6 +50,8 @@ export default async function Callback({ searchParams }: { searchParams: Promise
           <tr><th>Reference</th><td>{order.reference}</td></tr>
         </tbody></table>
         <p className="muted">This code only works at {order.lodge_name}. You can find it again any time under <Link href="/my-plan">My plan</Link>.</p>
+        <h2>Need help?</h2>
+        <ContactLinks subject={`WiFi code help ${order.reference}`} />
       </div>
       {key && <PushOptIn publicKey={key} lodge={order.lodge_slug} compact />}
       </>
@@ -58,7 +62,7 @@ export default async function Callback({ searchParams }: { searchParams: Promise
       <div className="card">
         <h1>We received your payment but ran out of codes</h1>
         <div className="note warn">We are sorry. Your {naira(order.amount_kobo)} will be refunded to you. Our team has been alerted. Reference: <strong>{order.reference}</strong></div>
-        <p><Link href="/help">Contact support</Link></p>
+        <ContactLinks subject={`Refund ${order.reference}`} />
       </div>
     );
   }

@@ -41,6 +41,8 @@ export async function uploadCodes(form: FormData) {
   const rows = parseCodes(text, { lodge: str(form, 'lodge'), plan: str(form, 'plan'), batch: str(form, 'batch') });
   if (rows.length === 0) redirect('/admin/upload?e=' + encodeURIComponent('No codes found. Choose a file or paste codes.'));
   if (rows.length > 5000) redirect('/admin/upload?e=' + encodeURIComponent('Too many rows. Upload at most 5,000 at a time.'));
+  // Never guess a lodge or plan: a code stocked at the wrong lodge gets sold to a guest it does not work for.
+  if (rows.some((r) => !r.lodge || !r.plan)) redirect('/admin/upload?e=' + encodeURIComponent('Choose the lodge and the plan before uploading (or put lodge and plan columns in the file). Nothing was uploaded.'));
   await one('select import_codes($1::jsonb, $2, $3, $4)', [JSON.stringify(rows), admin.id, source, await testMode()]);
   const batch = await one<{ id: string }>('select id from import_batches where uploaded_by = $1 order by created_at desc limit 1', [admin.id]);
   revalidatePath('/admin/stock');
