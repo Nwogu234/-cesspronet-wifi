@@ -17,15 +17,20 @@ export function hashToken(token: string): string {
 }
 
 /** The router whose agent token is in the Authorization header, or null. */
-export async function routerFromRequest(auth: string | null): Promise<{ id: string; lodge_id: string } | null> {
-  const m = /^Bearer (cra_[A-Za-z0-9_-]{20,100})$/.exec(auth ?? '');
-  if (!m) return null;
-  const hash = hashToken(m[1]);
+export async function routerFromRequest(auth: string | null): Promise<{ id: string; lodge_id: string; hash: string } | null> {
+  const hash = tokenHashFromHeader(auth);
+  if (!hash) return null;
   const r = await one<{ id: string; lodge_id: string; agent_token_hash: string }>(
     'select id, lodge_id, agent_token_hash from routers where agent_token_hash = $1', [hash]);
   if (!r) return null;
   const a = Buffer.from(r.agent_token_hash), b = Buffer.from(hash);
-  return a.length === b.length && timingSafeEqual(a, b) ? { id: r.id, lodge_id: r.lodge_id } : null;
+  return a.length === b.length && timingSafeEqual(a, b) ? { id: r.id, lodge_id: r.lodge_id, hash } : null;
+}
+
+/** sha256 of a well-formed agent token in an Authorization header, without touching the database. */
+export function tokenHashFromHeader(auth: string | null): string | null {
+  const m = /^Bearer (cra_[A-Za-z0-9_-]{20,100})$/.exec(auth ?? '');
+  return m ? hashToken(m[1]) : null;
 }
 
 // ---------------------------------------------------------------- parsing what routers send

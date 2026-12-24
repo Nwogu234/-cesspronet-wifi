@@ -4,7 +4,9 @@ import { notFound } from 'next/navigation';
 import { currentAdmin } from '@/lib/auth';
 import { one, q } from '@/lib/db';
 import { when } from '@/lib/format';
+import { flagWatching } from '@/lib/router-flags';
 import { TOKEN_COOKIE } from '@/lib/routers';
+import { AutoRefresh } from './auto-refresh';
 import { cancelCommand, createCodes, issueAgentToken, topUp, userAction } from '../../../router-actions';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -38,10 +40,12 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
   if (!lodge) notFound();
   const owner = (await currentAdmin())?.role === 'owner';
   const token = owner ? (await cookies()).get(TOKEN_COOKIE)?.value : undefined;
-  const r = await one<Router>(
-    `select id, last_seen_at, coalesce(last_seen_at > now() - interval '5 minutes', false) online, identity, routeros_version, board, uptime_seconds,
+  const r = await one<Router & { agent_token_hash: string | null }>(
+    `select id, agent_token_hash, last_seen_at, coalesce(last_seen_at > now() - interval '5 minutes', false) online, identity, routeros_version, board, uptime_seconds,
             cpu_load, clock_skew_seconds, active_sessions, agent_token_hash is not null has_token, token_created_at
        from routers where lodge_id = $1`, [lodgeId]);
+  // While this page is open, the router sends a fresh report at its next check (about every 30 seconds).
+  await flagWatching(r?.agent_token_hash ?? null);
   const search = (sp.q ?? '').trim().slice(0, 64);
   const [users, sessions, cmds, plans] = r ? await Promise.all([
     q<User>(
@@ -64,6 +68,7 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
     <>
       <p><Link href="/admin/routers">← All routers</Link></p>
       <h1>{lodge.name} router</h1>
+      <AutoRefresh seconds={30} />
       {sp.e && <div className="note bad">{sp.e}</div>}
       {sp.ok && <div className="note ok">{sp.ok}</div>}
       {!owner && <div className="note">You can see everything here. Only a full admin can send commands to the router.</div>}

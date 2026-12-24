@@ -6,6 +6,7 @@ import { one, q } from '@/lib/db';
 import { requireOwner } from '@/lib/auth';
 import { str } from '@/lib/format';
 import { testMode } from '@/lib/mode';
+import { flagCommands } from '@/lib/router-flags';
 import { newAgentToken, newCodes, TOKEN_COOKIE } from '@/lib/routers';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -40,6 +41,8 @@ async function queue(lodgeId: string, kind: string, payload: object, adminId: st
   const routerId = await routerFor(lodgeId);
   await q('insert into router_commands (router_id, kind, payload, requested_by) values ($1, $2, $3::jsonb, $4)',
     [routerId, kind, JSON.stringify(payload), adminId]);
+  const r = await one<{ agent_token_hash: string | null }>('select agent_token_hash from routers where id = $1', [routerId]);
+  await flagCommands(r?.agent_token_hash ?? null);
   revalidatePath(`/admin/routers/${lodgeId}`);
 }
 
