@@ -1,0 +1,76 @@
+'use server';
+import { redirect } from 'next/navigation';
+import { one, q, tx } from '@/lib/db';
+import { requireOwner } from '@/lib/auth';
+import { str } from '@/lib/format';
+import { makeTeamResetLink } from '@/lib/account';
+import { siteUrl } from '@/lib/paystack';
+
+// Team access. Only a Lord admin (role 'owner') can give, change or take away admin access.
+// Nobody can change their own access here, and there is always at least one active Lord admin.
+
+const UUID = /^[0-9a-f-]{36}$/;
+const ROLES = new Set(['owner', 'admin']);
+const back = (m: string, ok = false) => redirect(`/admin/team?${ok ? 'saved' : 'e'}=${encodeURIComponent(m)}`);
+
+/** Gives a customer account admin access. They then log in to /admin with that account's email or phone and password. */
+export async function grantAdmin(form: FormData) {
+  const me = await requireOwner();
+  const customerId = str(form, 'customer_id');
+  const role = str(form, 'role');
+  if (!UUID.test(customerId) || !ROLES.has(role)) back('Choose an account and a role.');
+  const c = await one<{ id: string; full_name: string; email: string | null }>('select id, full_name, email from customers where id = $1', [customerId]);
+  if (!c) back('That account was not found.');
+  if (!c!.email) back('That account has no email address. Ask them to add one on their My plan page first.');
+  const existing = await one<{ id: string; active: boolean }>('select id, active from admins where customer_id = $1', [customerId]);
+  if (existing) back(existing.active ? 'That account already has admin access. Change its role below.' : 'That account had admin access before. Switch it back on below.');
+  try {
+    await q(`insert into admins (full_name, email, password_hash, role, customer_id, granted_by, granted_at)
+             values ($1, lower($2), null, $3, $4, $5, now())`, [c!.full_name, c!.email, role, customerId, me.id]);
+  } catch (e) {
+    if ((e as { code?: string }).code === '23505') back('Another admin login already uses that email address.');
+    throw e;
+  }
+  back(`${c!.full_name} is now ${role === 'owner' ? 'a Lord admin' : 'an admin'}.`, true);
+}
+
+/** Changes someone's role, or switches their access off or back on. Their open admin sessions end. */
+export async function changeAdmin(form: FormData) {
+  const me = await requireOwner();
+  const id = str(form, 'id');
+  const role = str(form, 'role');
+  const active = str(form, 'active');
+  if (!UUID.test(id)) back('Choose a person.');
+  if (id === me.id) back('You cannot change your own access. Ask another Lord admin.');
+  if (role && !ROLES.has(role)) back('Unknown role.');
+  if (active && active !== 'on' && active !== 'off') back('Unknown setting.');
+  const result = await tx(async (c) => {
+    // Lock all admin rows so two Lord admins cannot remove each other at the same moment.
+    await c.query('select id from admins for update');
+    const target = (await c.query<{ role: string; active: boolean }>('select role, active from admins where id = $1', [id])).rows[0];
+    if (!target) return 'That person was not found.';
+    const newRole = role || target.role;
+    const newActive = active ? active === 'on' : target.active;
+    if (newRole === target.role && newActive === target.active) return 'Nothing changed.';
+    const lords = (await c.query<{ n: number }>(
+      `select count(*)::int n from admins where active and role = 'owner' and id <> $1`, [id])).rows[0].n;
+    if (lords === 0 && !(newActive && newRole === 'owner')) return 'There must always be at least one Lord admin.';
+    await c.query('update admins set role = $2, active = $3, changed_at = now() where id = $1', [id, newRole, newActive]);
+    return null;
+  });
+  if (result) back(result);
+  back('Saved.', true);
+}
+
+/** A 1-hour password reset link for a team member who forgot their password (email reset is off for admin accounts). */
+export async function teamResetLink(form: FormData) {
+  const me = await requireOwner();
+  const id = str(form, 'id');
+  if (!UUID.test(id)) back('Choose a person.');
+  if (id === me.id) back('You are logged in, so use Change password on your My plan page.');
+  const a = await one<{ customer_id: string | null; name: string }>(
+    'select a.customer_id, coalesce(c.full_name, a.full_name) name from admins a left join customers c on c.id = a.customer_id where a.id = $1', [id]);
+  if (!a?.customer_id) back('This login is not linked to a WiFi account.');
+  const token = await makeTeamResetLink(a!.customer_id!, me.id);
+  redirect(`/admin/team?link=${encodeURIComponent(`${siteUrl()}/reset-password?t=${token}`)}&for=${encodeURIComponent(a!.name)}`);
+}

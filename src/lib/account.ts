@@ -5,10 +5,10 @@ import { emailConfigured, sendAlertEmails } from './email';
 
 const sha = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
 
-async function makeToken(customerId: string, kind: 'verify_email' | 'reset_password', hours: number, email: string | null) {
+async function makeToken(customerId: string, kind: 'verify_email' | 'reset_password', hours: number, email: string | null, createdBy: string | null = null) {
   const token = crypto.randomBytes(32).toString('base64url');
   await q(`insert into customer_tokens (customer_id, kind, token_hash, email, created_by, expires_at)
-           values ($1, $2, $3, $4, null, now() + make_interval(hours => $5))`, [customerId, kind, sha(token), email, hours]);
+           values ($1, $2, $3, $4, $6, now() + make_interval(hours => $5))`, [customerId, kind, sha(token), email, hours, createdBy]);
   return token;
 }
 
@@ -52,9 +52,13 @@ export async function verifyEmailToken(token: string): Promise<string | null> {
  * Forgot password. Sends a 1-hour link to the account's email. Opening it also confirms the email.
  * Says nothing about whether the account exists.
  */
+/** An account with admin access (on or off) never resets its password by email: its mailbox must not be a way into admin. */
+const ADMIN_LINKED = 'exists (select 1 from admins a where a.customer_id = customers.id)';
+
 export async function requestPasswordReset(customerId: string): Promise<void> {
-  const c = await one<{ email: string | null; email_verified_at: Date | null }>('select email, email_verified_at from customers where id = $1', [customerId]);
-  if (!c?.email || !emailConfigured()) return;
+  const c = await one<{ email: string | null; email_verified_at: Date | null; admin: boolean }>(
+    `select email, email_verified_at, ${ADMIN_LINKED} admin from customers where id = $1`, [customerId]);
+  if (!c?.email || c.admin || !emailConfigured()) return;
   if (await recent(customerId, 'reset_password') >= 3) return;
   const token = await makeToken(customerId, 'reset_password', 1, c.email);
   await sendLink(c.email, customerId, 'Reset your Cesspro Networks WiFi password', 'Reset your password',
@@ -63,15 +67,27 @@ export async function requestPasswordReset(customerId: string): Promise<void> {
 }
 
 export async function resetTokenValid(token: string): Promise<boolean> {
-  return Boolean(await one(`select 1 from customer_tokens where token_hash = $1 and kind = 'reset_password' and used_at is null and expires_at > now()`, [sha(token)]));
+  return Boolean(await one(`select 1 from customer_tokens t where token_hash = $1 and kind = 'reset_password' and used_at is null and expires_at > now()
+    and (t.created_by is not null or not exists (select 1 from admins a where a.customer_id = t.customer_id))`, [sha(token)]));
+}
+
+/**
+ * For a team member with admin access (who cannot reset by email): a Lord admin makes a 1-hour link
+ * and passes it on privately. Earlier unused links for that account stop working.
+ */
+export async function makeTeamResetLink(customerId: string, lordAdminId: string): Promise<string> {
+  await q(`update customer_tokens set used_at = now() where customer_id = $1 and kind = 'reset_password' and used_at is null`, [customerId]);
+  return makeToken(customerId, 'reset_password', 1, null, lordAdminId);
 }
 
 /** Uses up the token and sets the new password. All other reset links stop working and older logins are signed out. */
 export async function resetPassword(token: string, hash: string): Promise<string | null> {
+  // A link sent before the account got admin access stops working once it has it.
   const row = await one<{ customer_id: string; email: string | null }>(
-    `update customer_tokens set used_at = now()
-      where token_hash = $1 and kind = 'reset_password' and used_at is null and expires_at > now()
-      returning customer_id, email`, [sha(token)]);
+    `update customer_tokens t set used_at = now()
+      where t.token_hash = $1 and t.kind = 'reset_password' and t.used_at is null and t.expires_at > now()
+        and (t.created_by is not null or not exists (select 1 from admins a where a.customer_id = t.customer_id))
+      returning t.customer_id, t.email`, [sha(token)]);
   if (!row) return null;
   await q(`update customers set password_hash = $2, password_changed_at = now(),
              email_verified_at = case when $3::text is not null and lower(email) = lower($3) then coalesce(email_verified_at, now()) else email_verified_at end

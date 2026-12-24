@@ -41,10 +41,12 @@ async function readToken(name: string, aud: string): Promise<{ sub: string; iat:
     return null;
   }
 }
-const readCookie = async (name: string, aud: string) => (await readToken(name, aud))?.sub ?? null;
 
 export type Customer = { id: string; full_name: string; phone: string | null; email: string | null };
+/** role 'owner' is shown as "Lord admin": can do everything, and is the only role that can manage the team. */
 export type Admin = { id: string; full_name: string; email: string; role: 'owner' | 'admin' };
+export const isLordAdmin = (a: Pick<Admin, 'role'> | null | undefined) => a?.role === 'owner';
+export const roleLabel = (role: string) => (role === 'owner' ? 'Lord admin' : 'Admin');
 
 export const signInCustomer = (id: string) => setCookie(CUSTOMER_COOKIE, id, 'customer', 60);
 export const signInAdmin = (id: string) => setCookie(ADMIN_COOKIE, id, 'admin', 1);
@@ -67,9 +69,16 @@ export async function requireCustomer(next: string): Promise<Customer> {
 }
 
 export async function currentAdmin(): Promise<Admin | null> {
-  const id = await readCookie(ADMIN_COOKIE, 'admin');
-  if (!id) return null;
-  return one<Admin>('select id, full_name, email, role from admins where id = $1 and active', [id]);
+  const t = await readToken(ADMIN_COOKIE, 'admin');
+  if (!t) return null;
+  // A login linked to a customer account uses that account's name and email, and its password:
+  // changing that password signs out admin logins made before it too.
+  return one<Admin>(
+    `select a.id, coalesce(c.full_name, a.full_name) full_name, coalesce(c.email, a.email) email, a.role
+       from admins a left join customers c on c.id = a.customer_id
+      where a.id = $1 and a.active
+        and (a.changed_at is null or floor(extract(epoch from a.changed_at)) <= $2)
+        and (c.id is null or c.password_changed_at is null or floor(extract(epoch from c.password_changed_at)) <= $2)`, [t.sub, t.iat]);
 }
 
 export async function requireAdmin(): Promise<Admin> {
@@ -78,11 +87,13 @@ export async function requireAdmin(): Promise<Admin> {
   return a;
 }
 
+/** Lord admin only. */
 export async function requireOwner(): Promise<Admin> {
   const a = await requireAdmin();
-  if (a.role !== 'owner') redirect('/admin');
+  if (!isLordAdmin(a)) redirect('/admin');
   return a;
 }
+export const requireLordAdmin = requireOwner;
 
 /** Only allow redirects back into our own site. */
 export function safeNext(next: string | undefined | null, fallback = '/wifi'): string {
