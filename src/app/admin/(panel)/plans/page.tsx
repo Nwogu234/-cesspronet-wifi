@@ -1,3 +1,4 @@
+import { requireAdmin } from '@/lib/auth';
 import { q } from '@/lib/db';
 import { deletePlan, savePlan } from '../../actions';
 
@@ -53,6 +54,7 @@ function Fields({ p }: { p?: Plan }) {
 }
 
 export default async function Plans({ searchParams }: { searchParams: Promise<{ e?: string; saved?: string }> }) {
+  await requireAdmin(); // auth: checked in the page itself; the layout check alone can be skipped
   const sp = await searchParams;
   const lodges = await q<{ id: string; name: string; slug: string; router_identity: string | null }>('select id, name, slug, router_identity from lodges order by name');
   const plans = await q<Plan>('select p.*, l.name lodge_name, (select count(*) from orders o where o.plan_id = p.id) orders from plans p join lodges l on l.id = p.lodge_id order by l.name, p.sort_order, p.price_kobo');

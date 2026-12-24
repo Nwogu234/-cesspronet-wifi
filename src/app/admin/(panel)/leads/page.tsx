@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { q } from '@/lib/db';
-import { currentAdmin } from '@/lib/auth';
+import { currentAdmin, requireAdmin } from '@/lib/auth';
 import { when } from '@/lib/format';
 import { LEAD_STATUSES, LEAD_TAG, SERVICE_OPTIONS, label } from '@/lib/services';
 import { addLead, deleteLead, leadToJob, updateLead } from '../../services-actions';
@@ -11,6 +11,7 @@ type Lead = {
 };
 
 export default async function Leads({ searchParams }: { searchParams: Promise<{ status?: string; s?: string; e?: string; saved?: string }> }) {
+  await requireAdmin(); // auth: checked in the page itself; the layout check alone can be skipped
   const sp = await searchParams;
   const owner = (await currentAdmin())?.role === 'owner';
   const status = (LEAD_STATUSES as readonly string[]).includes(sp.status ?? '') ? sp.status! : '';

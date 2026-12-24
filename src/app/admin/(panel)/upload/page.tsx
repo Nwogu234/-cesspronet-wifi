@@ -1,3 +1,4 @@
+import { requireAdmin } from '@/lib/auth';
 import { one, q } from '@/lib/db';
 import { uploadCodes } from '../../actions';
 
@@ -5,6 +6,7 @@ type Report = { total: number; accepted: number; rejected: number; rejections: {
 type Landed = { lodge: string; plan: string; n: number; is_test: boolean };
 
 export default async function Upload({ searchParams }: { searchParams: Promise<{ e?: string; report?: string }> }) {
+  await requireAdmin(); // auth: checked in the page itself; the layout check alone can be skipped
   const sp = await searchParams;
   const lodges = await q<{ name: string }>('select name from lodges where active order by name');
   const plans = await q<{ name: string; lodge: string }>('select p.name, l.name lodge from plans p join lodges l on l.id = p.lodge_id order by l.name, p.name');

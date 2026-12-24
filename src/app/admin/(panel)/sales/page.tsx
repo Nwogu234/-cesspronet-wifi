@@ -1,5 +1,5 @@
 import { q } from '@/lib/db';
-import { currentAdmin } from '@/lib/auth';
+import { currentAdmin, requireAdmin } from '@/lib/auth';
 import { naira, normalisePhone, when } from '@/lib/format';
 import { modeSql, testMode } from '@/lib/mode';
 import { markRefunded, revokeCode } from '../../actions';
@@ -7,6 +7,7 @@ import { markRefunded, revokeCode } from '../../actions';
 const TAG: Record<string, string> = { fulfilled: 'ok', refund_needed: 'bad', refunded: 'warn', failed: 'bad' };
 
 export default async function Sales({ searchParams }: { searchParams: Promise<{ s?: string; all?: string }> }) {
+  await requireAdmin(); // auth: checked in the page itself; the layout check alone can be skipped
   const sp = await searchParams;
   const admin = await currentAdmin();
   const s = (sp.s ?? '').trim();

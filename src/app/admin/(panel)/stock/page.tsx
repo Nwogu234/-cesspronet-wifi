@@ -1,3 +1,4 @@
+import { requireAdmin } from '@/lib/auth';
 import Link from 'next/link';
 import { one, q } from '@/lib/db';
 import { naira } from '@/lib/format';
@@ -5,6 +6,7 @@ import { modeSql, testMode } from '@/lib/mode';
 import { expireBatch } from '../../actions';
 
 export default async function Stock() {
+  await requireAdmin(); // auth: checked in the page itself; the layout check alone can be skipped
   const test = await testMode();
   const T = modeSql(test);
   const stock = await q<{ plan_id: string; lodge_name: string; plan_name: string; active: boolean; low_stock_threshold: number; available: string; held: string; sold: string; dead: string }>(
