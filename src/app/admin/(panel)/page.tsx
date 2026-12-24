@@ -1,3 +1,4 @@
+import { requireAdmin } from '@/lib/auth';
 import Link from 'next/link';
 import { one, q } from '@/lib/db';
 import { naira } from '@/lib/format';
@@ -6,6 +7,7 @@ import { modeSql, testMode } from '@/lib/mode';
 const n = (v: unknown) => Number(v ?? 0);
 
 export default async function Dashboard() {
+  await requireAdmin(); // auth: checked in the page itself; the layout check alone can be skipped
   const test = await testMode();
   const T = modeSql(test), stockView = test ? 'plan_stock_test' : 'plan_stock';
   const [today, week, days, stock, refunds, disable, leads, jobs, notices, alerts, customers] = await Promise.all([

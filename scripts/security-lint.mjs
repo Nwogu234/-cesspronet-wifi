@@ -109,6 +109,12 @@ export function checkAdminActions(file, text) {
   return out;
 }
 
+/** Every admin page checks the admin in the page itself, not only in a layout. */
+export function checkAdminPage(file, text) {
+  if (/^src\/app\/admin\/login\//.test(file)) return [];
+  return /\brequire(?:Admin|Owner)\s*\(/.test(text) || REVIEWED.test(text) ? [] : [{ file, line: 0, rule: 'admin-page-without-check' }];
+}
+
 /** Rules over app code. */
 export function checkAppCode(file, text) {
   const out = [];
@@ -148,6 +154,7 @@ export function lintTree(root, { base } = {}) {
     if (f.startsWith('src/')) out.push(...checkAppCode(f, text));
     if (f.startsWith('src/app/') && /\/route\.[jt]s$/.test(f)) out.push(...checkRoute(f, text));
     if (/^src\/app\/admin\/[^/]*actions\.ts$/.test(f)) out.push(...checkAdminActions(f, text));
+    if (/^src\/app\/admin\/.*page\.tsx?$/.test(f)) out.push(...checkAdminPage(f, text));
   }
   out.push(...checkMigrations(files.filter((f) => f.startsWith('db/migrations/')).map((f) => ({ file: f, text: read(f) }))));
   out.push(...checkLiveGuard(fs.existsSync(path.join(root, 'src/lib/paystack.ts')) ? read('src/lib/paystack.ts') : ''));

@@ -1,7 +1,7 @@
 // Unit tests for the security lint. Run: node --test scripts/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkAdminActions, checkLiveGuard, checkMigrations, checkRoute, checkAppCode, scanSecrets } from './security-lint.mjs';
+import { checkAdminActions, checkAdminPage, checkLiveGuard, checkMigrations, checkRoute, checkAppCode, scanSecrets } from './security-lint.mjs';
 
 const rules = (findings) => findings.map((f) => f.rule);
 // Fake secrets are built at run time so this file itself never holds one.
@@ -50,6 +50,12 @@ test('admin actions must check the admin', () => {
     'export async function adminLogin(f) {}',
   ].join('\n');
   assert.deepEqual(checkAdminActions('a.ts', src).map((f) => f.note), ['bad']);
+});
+
+test('admin pages check the admin themselves', () => {
+  assert.deepEqual(rules(checkAdminPage('src/app/admin/(panel)/x/page.tsx', 'export default async function X() { return 1; }')), ['admin-page-without-check']);
+  assert.deepEqual(rules(checkAdminPage('src/app/admin/(panel)/x/page.tsx', 'export default async function X() { await requireAdmin(); }')), []);
+  assert.deepEqual(rules(checkAdminPage('src/app/admin/login/page.tsx', 'export default function L() {}')), []);
 });
 
 test('app code: public env names and raw HTML', () => {
