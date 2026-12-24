@@ -7,7 +7,8 @@
 #   - Check the hotspot login still works afterwards.
 #   - If telnet, ftp or api (8728) is reachable from the WAN, close it at once. Turn off unused services before a
 #     second router gets the tunnel. Leave plain www alone until Muse's check shows it is unused.
-# The REST API is served by the www-ssl service. This script limits www-ssl to the tunnel network, so make sure
+# The REST API is served by the www-ssl service, moved here to port 8443 so it never clashes with the reverse-proxy
+# service some routers already run on 443 (leave that one alone). This script limits www-ssl to the tunnel network, so make sure
 # nobody uses WebFig over HTTPS from the LAN or through MKController first (Muse's look-only check says).
 #
 # Fill in the three values, paste into the terminal, then:
@@ -30,8 +31,8 @@
   /ip firewall filter add chain=input in-interface=wg-cesspro action=drop comment="cesspro tunnel: nothing else" place-before=($first->0)
 } else={ /ip firewall filter add chain=input in-interface=wg-cesspro action=drop comment="cesspro tunnel: nothing else" }
 :local drop [/ip firewall filter find where comment="cesspro tunnel: nothing else"]
-/ip firewall filter add chain=input in-interface=wg-cesspro src-address=10.77.0.96/27 protocol=tcp dst-port=443,8291 action=accept place-before=($drop->0) comment="cesspro admins"
-/ip firewall filter add chain=input in-interface=wg-cesspro src-address=10.77.0.1 protocol=tcp dst-port=443 action=accept place-before=($drop->0) comment="cesspro worker API"
+/ip firewall filter add chain=input in-interface=wg-cesspro src-address=10.77.0.96/27 protocol=tcp dst-port=8443,8291 action=accept place-before=($drop->0) comment="cesspro admins"
+/ip firewall filter add chain=input in-interface=wg-cesspro src-address=10.77.0.1 protocol=tcp dst-port=8443 action=accept place-before=($drop->0) comment="cesspro worker API"
 # Forward: nothing crosses between the tunnel and the lodge network, either way (guests never see the tunnel,
 # and the server can never reach a guest's device).
 :local fwd [/ip firewall filter find where chain=forward dynamic=no]
@@ -49,7 +50,7 @@
 /certificate add name=cesspro-api common-name=$me subject-alt-name=("IP:" . $me) key-usage=digital-signature,key-encipherment,tls-server days-valid=3650
 /certificate sign cesspro-api
 :delay 5s
-/ip service set www-ssl certificate=cesspro-api address=10.77.0.0/24 disabled=no
+/ip service set www-ssl certificate=cesspro-api address=10.77.0.0/24 port=8443 disabled=no
 
 # API user: hotspot read and write through REST only. No policy, sensitive, ssh, ftp, reboot or winbox rights.
 /user group add name=cesspro-api policy=read,write,api,rest-api comment="cesspro worker"

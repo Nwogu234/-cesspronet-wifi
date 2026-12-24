@@ -103,7 +103,7 @@ class Router:
     def __init__(self, c):
         self.name = c['name']
         self.address = c['address']
-        self.port = int(c.get('port', 443))
+        self.port = int(c.get('port', 8443))
         self.user = c['api_user']
         self.password = c['api_password']
         self.token = c['router_token']

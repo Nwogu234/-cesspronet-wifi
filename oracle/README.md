@@ -25,7 +25,7 @@ Nothing here is run without Clemence's yes, and Gilfoyle reviews every file firs
 6. **One router** (Muse, after the backup, export and hotspot check in Gilfoyle's list): fill in and paste
    `routeros/cesspro-tunnel.rsc`, then `sudo bash add-peer.sh okc 10.77.0.11 <router public key>`.
 7. **Pin its certificate** from the server and compare with the fingerprint the router printed:
-   `openssl s_client -connect 10.77.0.11:443 </dev/null 2>/dev/null | openssl x509 > okc.pem && openssl x509 -in okc.pem -noout -fingerprint -sha256`
+   `openssl s_client -connect 10.77.0.11:8443 </dev/null 2>/dev/null | openssl x509 > okc.pem && openssl x509 -in okc.pem -noout -fingerprint -sha256`
    They must match. Put the PEM and the fingerprint in worker.json.
 8. **Worker token:** `python3 -c "import secrets; print('crw_' + secrets.token_urlsafe(32))"` on the server.
    The token goes in worker.json. Only its hash, `printf %s '<token>' | sha256sum`, goes into Vercel as
@@ -47,6 +47,7 @@ user. It never goes in the repo, the unit file, chat, Slack or shell history.
     {
       "name": "OKC Lodge",
       "address": "10.77.0.11",
+      "port": 8443,
       "api_user": "cesspro-api",
       "api_password": "...",
       "router_token": "cra_... (the key from Admin > Router panel > Router key for this lodge)",
