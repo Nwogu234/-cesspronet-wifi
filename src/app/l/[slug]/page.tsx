@@ -35,6 +35,7 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
           <a className="btn" href="#plans">See plans</a>
           <a className="btn alt" href={hotspotLoginUrl(lodge.hotspot_login_url)}>I already have a code</a>
         </div>
+        <p className="lead" style={{ fontSize: 14, marginTop: 10 }}>Have a code already? That button only works when you are on the {lodge.name} WiFi.</p>
       </section>
       <InstallPrompt />
       <Notices lodgeIds={[lodge.id]} />

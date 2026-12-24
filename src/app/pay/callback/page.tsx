@@ -32,6 +32,7 @@ export default async function Callback({ searchParams }: { searchParams: Promise
         {order.code && (
           <p style={{ textAlign: 'center', marginTop: 18 }}>
             <a className="btn" href={`${hotspotLoginUrl(order.hotspot_login_url)}?username=${encodeURIComponent(order.code)}${order.code_password ? `&password=${encodeURIComponent(order.code_password)}` : ''}`}>Connect now</a>
+            <br /><span className="muted" style={{ fontSize: 14 }}>Only opens when you are on the {order.lodge_name} WiFi.</span>
           </p>
         )}
         <div className="note">

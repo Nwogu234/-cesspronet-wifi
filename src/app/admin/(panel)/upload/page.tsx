@@ -41,7 +41,7 @@ export default async function Upload({ searchParams }: { searchParams: Promise<{
         </div>
       )}
       <form action={uploadCodes} className="card">
-        <p className="muted">Only upload codes that already exist on that lodge&apos;s router. Each code can be uploaded once. Pick the lodge and plan yourself: a code sold at the wrong lodge will not work for the guest.</p>
+        <p className="muted">Only upload codes that already exist on that lodge&apos;s router. Each code can be uploaded once per lodge (every lodge has its own router, so the same code can exist at two lodges). Pick the lodge and plan yourself: a code sold at the wrong lodge will not work for the guest.</p>
         <div className="row">
           <div><label>Lodge</label><select name="lodge" required defaultValue=""><option value="" disabled>Choose a lodge</option>{lodges.map((l) => <option key={l.name}>{l.name}</option>)}</select></div>
           <div><label>Plan</label><select name="plan" required defaultValue=""><option value="" disabled>Choose a plan</option>{planNames.map((p) => <option key={p}>{p}</option>)}</select></div>
