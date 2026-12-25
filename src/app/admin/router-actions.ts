@@ -117,3 +117,12 @@ export async function confirmCommand(form: FormData) {
   revalidatePath(`/admin/routers/${lodgeId}`);
   back(lodgeId, 'Confirmed. It runs at the tunnel worker’s next check.', true);
 }
+
+/** Asks the tunnel worker for a backup of this router now (it also makes one every week by itself). */
+export async function backupNow(form: FormData) {
+  const admin = await requireOwner();
+  const lodgeId = str(form, 'lodge_id');
+  if (!UUID.test(lodgeId)) back(lodgeId, 'That lodge was not found.');
+  await queue(lodgeId, 'backup_pull', {}, admin.id);
+  back(lodgeId, 'Backup asked for. The server makes it at its next check, usually within a minute.', true);
+}

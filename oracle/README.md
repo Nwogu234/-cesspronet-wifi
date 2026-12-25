@@ -48,6 +48,7 @@ user. It never goes in the repo, the unit file, chat, Slack or shell history.
 {
   "site": "https://cesspronet-wifi.vercel.app",
   "worker_token": "crw_...",
+  "backup_age_recipient": "age1... (PUBLIC key only; the private key stays offline with Clemence or Paschal)",
   "routers": [
     {
       "name": "Lospino D",
@@ -58,6 +59,7 @@ user. It never goes in the repo, the unit file, chat, Slack or shell history.
       "router_token": "cra_... (the key from Admin > Router panel > Router key for this lodge)",
       "cert_sha256": "ab12...",
       "cert_pem": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n",
+      "slug": "lospino-d",
       "mkc_range": "the MKController address range Block A' used, such as 1.2.3.4/32 (optional)"
     }
   ]
@@ -69,6 +71,29 @@ change fails safely and nothing on the router is touched.
 
 Rotate a router's key from the panel, its API password on the router, or the worker token, whenever anyone
 with access leaves; then update this file and `sudo systemctl restart cesspro-worker`.
+
+## Weekly backups
+
+1. On a computer of Clemence's or Paschal's (not the server): `age-keygen -o cesspro-backups.key`. Keep that file
+   offline, with each router's backup password. Put only the `age1...` public key in worker.json.
+2. On the server, from a Bastion session: `sudo bash backup-setup.sh <Bastion subnet CIDR> lospino-d 10.77.0.12`.
+   It prints the drop-box password once. Add `"slug": "lospino-d"` to that router in worker.json and restart the worker.
+3. Muse installs `routeros/cesspro-backup.rsc` on the router with that password and a new backup password.
+4. Router panel > the lodge > Backup now. The table shows the new backup within a minute or two. After that the
+   worker makes one every week by itself and keeps the last 8 in `/var/lib/cesspro/backups/<lodge>/`.
+5. Send Gilfoyle `iptables -S INPUT | grep -c "dport 22"`.
+
+If RouterOS's SFTP can't agree a sha2 MAC with the server, run backup-setup.sh once more with `--sha1` at the end.
+It adds hmac-sha1 last in the list, for every router. Delete `/etc/cesspro/backup-sha1` and re-run once RouterOS can do sha2.
+
+To open a backup: `age -d -i cesspro-backups.key file.backup.age > file.backup`, then restore it on a router with
+that router's backup password.
+
+## Never
+
+- **Never switch off www-ssl on a router, and never limit it to anything but the tunnel (10.77.0.0/24).** It is the
+  worker's own way in. As long as it stays open to the tunnel, a wrong change to winbox, api, api-ssl, www or ssh
+  can always be undone from the panel. The site and the worker both refuse any other www-ssl change; keep it so.
 
 ## Good to know
 

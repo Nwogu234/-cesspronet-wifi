@@ -16,7 +16,7 @@ const needsConfirm = (service: string, action: string) => !((service === 'telnet
 
 /**
  * Asks a lodge's router to do something. Allowed: disable_user, enable_user, kick (by the router's own user id,
- * never a code) and service_set (fixed services, actions and ranges). create_users and top_up stay with people.
+ * never a code), service_set (fixed services, actions and ranges) and backup_pull. create_users and top_up stay with people.
  */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ lodge: string }> }) {
   return withAgent(req, async (agent) => {
@@ -47,6 +47,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ lodge: str
       }
       payload = action === 'restrict' ? { service, action, range } : { service, action };
       if (needsConfirm(service, action)) status = 'awaiting_confirm';
+    } else if (kind === 'backup_pull') {
+      payload = {};
     } else {
       return NextResponse.json({ error: 'that command is not allowed for agents' }, { status: 403 });
     }

@@ -64,7 +64,14 @@ the worker's connection, so it can only be limited to the tunnel, never switched
 worker.json (`mkc_range`), not on the website. Lord admins are emailed when an agent asks for a change that needs
 Confirm; Confirm and Refuse are on the router page. `backup_pull` is step 4b.
 
-**`backup_pull`:** the worker runs `/system backup save` with a password held only in worker.json on the
+**Built (step 4b, option B, Gilfoyle 25 Dec):** the router runs its own `cesspro-backup` script (started by the worker
+through REST, `dont-require-permissions=yes`), which pushes an aes-sha256 `.backup` by SFTP over the tunnel into a
+chrooted, upload-only drop box per router (`oracle/backup-setup.sh`). The worker moves it out within the same run,
+encrypts it with age, deletes the plain file, keeps 8, and reports name/size/sha256 to `POST /api/worker/backup`
+(worker token + that router's key). Two failures in a row email the Lord admins. The router's backup password is
+never on the server. This replaces the worker-side `backup_password` idea below.
+
+**`backup_pull` (first idea):** the worker runs `/system backup save` with a password held only in worker.json on the
 server (`backup_password`, one per router). It downloads the file over the tunnel, deletes it from the
 router, and **encrypts it at once with `age`** to a public key (`backup_age_recipient` in worker.json). The
 private key is kept offline by Clemence or Paschal, never on Oracle. Only the `.age` file is kept, in

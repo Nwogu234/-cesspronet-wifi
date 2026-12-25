@@ -7,12 +7,12 @@ import { when } from '@/lib/format';
 import { flagWatching } from '@/lib/router-flags';
 import { TOKEN_COOKIE } from '@/lib/routers';
 import { AutoRefresh } from './auto-refresh';
-import { cancelCommand, confirmCommand, createCodes, issueAgentToken, topUp, userAction } from '../../../router-actions';
+import { backupNow, cancelCommand, confirmCommand, createCodes, issueAgentToken, topUp, userAction } from '../../../router-actions';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 type Router = { id: string; last_seen_at: Date | null; online: boolean; identity: string | null; routeros_version: string | null; board: string | null;
-  uptime_seconds: string | null; cpu_load: number | null; clock_skew_seconds: number | null; active_sessions: number | null; has_token: boolean; token_created_at: Date | null };
+  uptime_seconds: string | null; cpu_load: number | null; clock_skew_seconds: number | null; active_sessions: number | null; has_token: boolean; token_created_at: Date | null; backup_failures: number; last_backup_error: string | null };
 type User = { name: string; profile: string | null; comment: string | null; disabled: boolean; used: string; limit_bytes_total: string | null;
   activated_at: Date | null; expires_at: Date | null; seconds_left: number | null; connected: boolean };
 type Session = { user_name: string; mac: string | null; address: string | null; uptime_seconds: string | null; bytes: string };
@@ -43,7 +43,7 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
   const token = owner ? (await cookies()).get(TOKEN_COOKIE)?.value : undefined;
   const r = await one<Router & { agent_token_hash: string | null }>(
     `select id, agent_token_hash, last_seen_at, coalesce(last_seen_at > now() - interval '5 minutes', false) online, identity, routeros_version, board, uptime_seconds,
-            cpu_load, clock_skew_seconds, active_sessions, agent_token_hash is not null has_token, token_created_at
+            cpu_load, clock_skew_seconds, active_sessions, agent_token_hash is not null has_token, token_created_at, backup_failures, last_backup_error
        from routers where lodge_id = $1`, [lodgeId]);
   // While this page is open, the router sends a fresh report at its next check (about every 30 seconds).
   await flagWatching(r?.agent_token_hash ?? null);
@@ -64,6 +64,8 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
     q<{ id: string; name: string }>('select id, name from plans where lodge_id = $1 and active order by sort_order, name', [lodgeId]),
   ]) : [[], [], [], await q<{ id: string; name: string }>('select id, name from plans where lodge_id = $1 and active order by sort_order, name', [lodgeId])];
   const reporting = !!r?.has_token;
+  const backups = r ? await q<{ file_name: string; bytes: string; sha256: string; taken_at: Date }>(
+    'select file_name, bytes::text, sha256, taken_at from router_backups where router_id = $1 order by taken_at desc limit 8', [r.id]) : [];
 
   return (
     <>
@@ -146,6 +148,14 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
         </>
       )}
 
+      <h2>Backups</h2>
+      <p className="muted">The server makes an encrypted backup of this router every week and keeps the last 8 (only Clemence or Paschal can open them).
+        {backups.length ? '' : ' None yet.'}{r?.backup_failures ? ` The last ${r.backup_failures} tr${r.backup_failures === 1 ? 'y' : 'ies'} failed: ${r.last_backup_error ?? ''}` : ''}</p>
+      {backups.length > 0 && <div className="scroll"><table><thead><tr><th>When</th><th>File</th><th>Size</th><th>Checksum (sha256)</th></tr></thead><tbody>
+        {backups.map((b) => <tr key={b.file_name}><td>{when(b.taken_at)}</td><td>{b.file_name}</td><td>{size(b.bytes)}</td><td><code>{b.sha256.slice(0, 16)}…</code></td></tr>)}
+      </tbody></table></div>}
+      {owner && <form action={backupNow}><input type="hidden" name="lodge_id" value={lodgeId} /><button className="alt sm">Backup now</button></form>}
+
       <h2>Commands sent</h2>
       <div className="scroll"><table>
         <thead><tr><th>When</th><th>What</th><th>Code</th><th>By</th><th>Result</th></tr></thead>
@@ -153,7 +163,7 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
           {cmds.map((c) => (
             <tr key={c.id}>
               <td>{when(c.requested_at)}</td><td>{KIND[c.kind] ?? c.kind}</td>
-              <td>{c.kind === 'service_set' ? `${c.payload.action === 'restrict' ? 'Limit' : 'Switch off'} ${c.payload.service}${c.payload.range ? ` to ${c.payload.range === 'mkc' ? 'MKController' : 'the tunnel'}` : ''}` : c.payload.name ?? (c.payload.names ? `${c.payload.names.length} new (${c.payload.batch})` : '')}
+              <td>{c.kind === 'service_set' ? `${c.payload.action === 'restrict' ? 'Limit' : 'Switch off'} ${c.payload.service}${c.payload.range ? ` to ${c.payload.range === 'mkc' ? "MKController (address from the server's settings)" : 'the tunnel (10.77.0.0/24)'}` : ''}` : c.payload.name ?? (c.payload.names ? `${c.payload.names.length} new (${c.payload.batch})` : '')}
                 {c.kind === 'top_up' && <span className="muted"> +{c.payload.add_mb ?? 0} MB, +{Math.round((c.payload.add_minutes ?? 0) / 60)} h</span>}</td>
               <td>{c.by}</td>
               <td>{c.status === 'done' ? <span className="tag ok">Done {when(c.done_at)}</span>
