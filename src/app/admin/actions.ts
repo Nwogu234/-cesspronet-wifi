@@ -24,7 +24,7 @@ export async function adminLogin(form: FormData) {
   const rows = await q<{ id: string; hash: string | null; customer_id: string | null }>(
     `select a.id, coalesce(c.password_hash, a.password_hash) hash, a.customer_id
        from admins a left join customers c on c.id = a.customer_id
-      where a.active and (
+      where a.active and a.role <> 'agent' and (  -- an agent never signs in here; it has a token only
             (a.customer_id is null and a.email = $1)
          or (a.customer_id is not null and (lower(c.email) = $1 or ($2::text is not null and c.phone = $2))))`, [who, phone]);
   // Linked logins share the wrong-password counter with the customer login (/login).

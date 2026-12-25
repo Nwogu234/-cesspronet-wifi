@@ -48,7 +48,7 @@ export async function changeAdmin(form: FormData) {
     // Lock all admin rows so two Lord admins cannot remove each other at the same moment.
     await c.query('select id from admins for update');
     const target = (await c.query<{ role: string; active: boolean }>('select role, active from admins where id = $1', [id])).rows[0];
-    if (!target) return 'That person was not found.';
+    if (!target || target.role === 'agent') return 'That person was not found.';
     const newRole = role || target.role;
     const newActive = active ? active === 'on' : target.active;
     if (newRole === target.role && newActive === target.active) return 'Nothing changed.';

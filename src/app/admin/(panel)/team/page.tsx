@@ -18,6 +18,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
        left join customers c on c.id = a.customer_id
        left join admins g on g.id = a.granted_by
        left join customers gc on gc.id = g.customer_id
+      where a.role <> 'agent'
       order by a.active desc, a.role = 'owner' desc, a.created_at`);
   const find = (sp.find ?? '').trim().slice(0, 200);
   const phone = find && !find.includes('@') ? normalisePhone(find) : null;
