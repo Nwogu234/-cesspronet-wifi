@@ -76,7 +76,7 @@ export async function currentAdmin(): Promise<Admin | null> {
   return one<Admin>(
     `select a.id, coalesce(c.full_name, a.full_name) full_name, coalesce(c.email, a.email) email, a.role
        from admins a left join customers c on c.id = a.customer_id
-      where a.id = $1 and a.active
+      where a.id = $1 and a.active and a.role <> 'agent'
         and (a.changed_at is null or floor(extract(epoch from a.changed_at)) <= $2)
         and (c.id is null or c.password_changed_at is null or floor(extract(epoch from c.password_changed_at)) <= $2)`, [t.sub, t.iat]);
 }
