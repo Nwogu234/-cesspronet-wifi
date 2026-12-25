@@ -15,9 +15,11 @@
 #   - send the router's WireGuard public key (printed at the end; it is public) to whoever runs add-peer.sh;
 #   - copy the API password printed at the end straight into the server's worker.json over SSH. Never into chat or Slack.
 
+# Paste everything from the "{" below to the closing "}" as ONE piece: terminal :local values only last inside braces.
+{
 :local server "ORACLE_PUBLIC_IP"
 :local serverKey "ORACLE_WG_PUBLIC_KEY"
-:local me "10.77.0.11"
+:local me "10.77.0.12"
 
 /interface wireguard add name=wg-cesspro listen-port=13231 comment="cesspro tunnel"
 /interface wireguard peers add interface=wg-cesspro public-key=$serverKey endpoint-address=$server endpoint-port=51820 \
@@ -60,3 +62,4 @@
 :put ("Router WireGuard public key: " . [/interface wireguard get wg-cesspro public-key])
 :put ("Certificate SHA-256: " . [/certificate get cesspro-api fingerprint])
 :put ("API password (copy into worker.json over SSH, then clear the screen): " . $pw)
+}

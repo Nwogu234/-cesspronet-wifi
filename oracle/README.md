@@ -16,22 +16,25 @@ Nothing here is run without Clemence's yes, and Gilfoyle reviews every file firs
 2. **Security list** (Networking > VCN > default security list): add ingress UDP 51820 from 0.0.0.0/0.
 3. **SSH in once** and run `sudo bash setup.sh` from a copy of this folder. Note the server's WireGuard
    public key it prints.
-4. **Admins first:** Paschal and Muse each make their own WireGuard key pair on their own device and send
-   only the public key. `sudo bash add-peer.sh paschal 10.77.0.101 <public key>`, `... muse 10.77.0.102 ...`.
-   Their client config: Address 10.77.0.10x/32, peer = server public key, endpoint `<server IP>:51820`,
-   AllowedIPs `10.77.0.0/24`.
-5. **Check SSH over the tunnel** (`ssh ubuntu@10.77.0.1`), then `sudo bash lockdown.sh` and delete the
-   port 22 ingress rule from the security list. From now on SSH works only through the tunnel.
+4. **No admin WireGuard peers** (Clemence, 25 Dec: people and agents work only through the Cesspro admin
+   website; the worker holds the router tunnels). Skip `add-peer.sh` for people.
+5. **SSH through Oracle Bastion, then close port 22.** Console: Identity & Security > Bastion > Create bastion,
+   target VCN cesspro-vcn, target subnet cesspro-subnet, client CIDR allowlist = the admin's own public IP /32.
+   Create a session of type *SSH port forwarding* to the instance's private IP, port 22, with a fresh SSH key,
+   and keep it short (30-60 min). Connect with the command the console shows, then run
+   `sudo bash lockdown.sh <cesspro-subnet CIDR>` from that session. In the security list, replace
+   "TCP 22 from 0.0.0.0/0" with "TCP 22 from <cesspro-subnet CIDR>". UDP 51820 is then the only public port.
 6. **One router** (Muse, after the backup, export and hotspot check in Gilfoyle's list): fill in and paste
-   `routeros/cesspro-tunnel.rsc`, then `sudo bash add-peer.sh okc 10.77.0.11 <router public key>`.
+   `routeros/cesspro-tunnel.rsc` (me = 10.77.0.12 for Lospino D, the first lodge), then
+   `sudo bash add-peer.sh lospino-d 10.77.0.12 <router public key>`.
 7. **Pin its certificate** from the server and compare with the fingerprint the router printed:
-   `openssl s_client -connect 10.77.0.11:8443 </dev/null 2>/dev/null | openssl x509 > okc.pem && openssl x509 -in okc.pem -noout -fingerprint -sha256`
+   `openssl s_client -connect 10.77.0.12:8443 </dev/null 2>/dev/null | openssl x509 > lospino-d.pem && openssl x509 -in lospino-d.pem -noout -fingerprint -sha256`
    They must match. Put the PEM and the fingerprint in worker.json.
 8. **Worker token:** `python3 -c "import secrets; print('crw_' + secrets.token_urlsafe(32))"` on the server.
    The token goes in worker.json. Only its hash, `printf %s '<token>' | sha256sum`, goes into Vercel as
    `ROUTER_WORKER_TOKEN_SHA256` (Production; a change there needs Clemence's yes).
 9. **worker.json** (below), then `sudo systemctl start cesspro-worker` and `journalctl -u cesspro-worker -f`.
-10. Watch the panel for a day, then the other three lodges, one at a time (10.77.0.12, .13, .14).
+10. Watch the panel for a day, then the other three lodges, one at a time (OKC 10.77.0.11, then .13, .14).
 
 ## /etc/cesspro/worker.json
 
@@ -45,8 +48,8 @@ user. It never goes in the repo, the unit file, chat, Slack or shell history.
   "worker_token": "crw_...",
   "routers": [
     {
-      "name": "OKC Lodge",
-      "address": "10.77.0.11",
+      "name": "Lospino D",
+      "address": "10.77.0.12",
       "port": 8443,
       "api_user": "cesspro-api",
       "api_password": "...",
