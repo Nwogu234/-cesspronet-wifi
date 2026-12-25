@@ -29,6 +29,12 @@ its own named account, so everything it does can be traced back to it.
 - Checks: hash lookup with a constant-time compare, not revoked, not expired, account role = `agent`, and
   env `AGENT_API_ENABLED=1`. That env var is the kill switch: unset means every agent route returns 503.
 - Rate limit per token: 60 requests a minute and 600 an hour, using the existing attempts table pattern.
+- Built (step 3): `src/lib/agent.ts` `withAgent()` wraps every `/api/agent/*` route. The limit counts that token's rows
+  in `agent_calls` (every call with a well-formed key is logged, refusals too; a malformed header is refused without
+  touching the database). Read routes: `GET /api/agent/routers`, `/api/agent/routers/<lodge>`, `/api/agent/stock`,
+  `/api/agent/commands?lodge=`. Codes show as the last 4 characters, MACs as the last 2 parts, IPs as the last part;
+  command payloads and results are left out. Reports now carry each hotspot user's router `.id` (`router_users.ros_id`)
+  so step 4 can address users without codes. Team page: make an agent account, make/stop a key, switch it off.
 
 ## 3. What an agent may do
 

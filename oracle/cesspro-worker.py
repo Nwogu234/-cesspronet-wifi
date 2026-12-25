@@ -151,7 +151,7 @@ class Router:
             'uptime': seconds(a.get('uptime')), 'bytes_in': a.get('bytes-in'), 'bytes_out': a.get('bytes-out'),
         } for a in self.rest('GET', '/ip/hotspot/active')]
         users = [{
-            'name': u.get('name'), 'profile': u.get('profile'), 'comment': u.get('comment', ''),
+            'name': u.get('name'), 'id': u.get('.id'), 'profile': u.get('profile'), 'comment': u.get('comment', ''),
             'disabled': u.get('disabled'), 'bytes_in': u.get('bytes-in'), 'bytes_out': u.get('bytes-out'),
             'limit_bytes_total': u.get('limit-bytes-total'), 'uptime': seconds(u.get('uptime')),
         } for u in self.rest('GET', '/ip/hotspot/user') if u.get('default') != 'true']
