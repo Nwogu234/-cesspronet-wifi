@@ -2,7 +2,9 @@ import { requireOwner, roleLabel } from '@/lib/auth';
 import { one, q } from '@/lib/db';
 import { normalisePhone, when } from '@/lib/format';
 import { siteUrl } from '@/lib/paystack';
-import { changeAdmin, grantAdmin, resetTwoStep, teamResetLink } from '../../team-actions';
+import { cookies } from 'next/headers';
+import { AGENT_TOKEN_COOKIE, agentApiEnabled } from '@/lib/agent';
+import { changeAdmin, createAgent, grantAdmin, issueAgentKey, resetTwoStep, restartAgent, stopAgent, teamResetLink } from '../../team-actions';
 
 type Member = { id: string; name: string; email: string; role: string; active: boolean; linked: boolean; totp: boolean;
   granted_at: Date | null; granted_by: string | null };
@@ -27,6 +29,12 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
     `select c.id, c.full_name, c.email, c.phone, a.role admin_role, a.active admin_active
        from customers c left join admins a on a.customer_id = c.id
       where (position('@' in $1) > 0 and lower(c.email) = lower($1)) or ($2::text is not null and c.phone = $2)`, [find, phone]) : null;
+  const agents = await q<{ id: string; name: string; active: boolean; expires_at: Date | null; last_used_at: Date | null; last_used_ip: string | null; key_made: Date | null; calls_today: number }>(
+    `select a.id, a.full_name name, a.active, t.expires_at, t.last_used_at, t.last_used_ip, t.created_at key_made,
+            (select count(*)::int from agent_calls k where k.admin_id = a.id and k.at > now() - interval '1 day') calls_today
+       from admins a left join agent_tokens t on t.admin_id = a.id and t.revoked_at is null
+      where a.role = 'agent' order by a.created_at`);
+  const newKey = (await cookies()).get(AGENT_TOKEN_COOKIE)?.value;
   return (
     <>
       <h1>Team</h1>
@@ -85,6 +93,40 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
           )}
         </div>
       ))}
+
+      <h2 id="agents">Agent accounts</h2>
+      <p className="muted">
+        For an AI assistant such as Muse. An agent has no password and cannot open these admin pages. It uses a key, only on the
+        agent connection, to see router status and stock counts (never full WiFi codes). A key lasts 30 days; making a new key stops the old one.
+        {agentApiEnabled() ? ' Agent access is switched on for this site.' : ' Agent access is switched off for this site (AGENT_API_ENABLED is not set), so keys do nothing yet.'}
+      </p>
+      {newKey && <div className="note warn"><strong>Copy this key now. It is shown only once.</strong> Give it to the agent privately, never in Slack or WhatsApp:
+        <div style={{ wordBreak: 'break-all', marginTop: 6 }}><code>{newKey}</code></div></div>}
+      {agents.map((g) => (
+        <div className="card" key={g.id}>
+          <strong>{g.name}</strong> <span className="tag">Agent</span>
+          {!g.active && <> <span className="tag warn">switched off</span></>}
+          <div className="muted">
+            {g.expires_at ? <>Key made {when(g.key_made)}, works until {when(g.expires_at)}. {g.last_used_at ? `Last used ${when(g.last_used_at)}${g.last_used_ip ? ` from ${g.last_used_ip}` : ''}.` : 'Not used yet.'}</> : 'No working key.'}
+            {' '}{g.calls_today} calls in the last day.
+          </div>
+          <div className="row" style={{ marginTop: 8, gap: 8 }}>
+            {g.active ? (
+              <>
+                <form action={issueAgentKey} style={{ flex: '0 0 auto' }}><input type="hidden" name="id" value={g.id} /><button className="sm">{g.expires_at ? 'Make a new key' : 'Make a key'}</button></form>
+                {g.expires_at && <form action={stopAgent} style={{ flex: '0 0 auto' }}><input type="hidden" name="id" value={g.id} /><button className="sm alt">Stop key</button></form>}
+                <form action={stopAgent} style={{ flex: '0 0 auto' }}><input type="hidden" name="id" value={g.id} /><input type="hidden" name="off" value="1" /><button className="sm alt">Switch off agent</button></form>
+              </>
+            ) : (
+              <form action={restartAgent} style={{ flex: '0 0 auto' }}><input type="hidden" name="id" value={g.id} /><button className="sm alt">Switch agent back on</button></form>
+            )}
+          </div>
+        </div>
+      ))}
+      <form className="row card" style={{ alignItems: 'end' }} action={createAgent}>
+        <div><label>New agent account name</label><input name="name" required placeholder="Muse" maxLength={60} /></div>
+        <div style={{ flex: '0 0 auto' }}><button>Make agent account</button></div>
+      </form>
 
       <h2 id="add">Give someone admin access</h2>
       <p className="muted">

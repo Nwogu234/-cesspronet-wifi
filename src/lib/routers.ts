@@ -87,7 +87,7 @@ const text = (v: unknown, max = 200): string | null => (typeof v === 'string' &&
 export type Report = {
   identity?: string; version?: string; board?: string; uptime?: number; cpu?: number; clock?: string | number;
   sessions?: { user?: string; mac?: string; address?: string; uptime?: number; bytes_in?: number; bytes_out?: number }[];
-  users?: { name?: string; profile?: string; comment?: string; disabled?: boolean | string; bytes_in?: number; bytes_out?: number; limit_bytes_total?: number; uptime?: number }[];
+  users?: { name?: string; id?: string; profile?: string; comment?: string; disabled?: boolean | string; bytes_in?: number; bytes_out?: number; limit_bytes_total?: number; uptime?: number }[];
   traffic?: { rx?: number; tx?: number };
 };
 
@@ -130,16 +130,16 @@ export async function saveReport(routerId: string, r: Report): Promise<{ session
   if (Array.isArray(r.users)) {
     const u = r.users.slice(0, 20000).map((x) => {
       const comment = text(x.comment, 500);
-      return { name: text(x.name, 64), profile: text(x.profile, 64), comment,
+      return { name: text(x.name, 64), ros_id: typeof x.id === 'string' && /^\*[0-9A-F]{1,8}$/.test(x.id) ? x.id : null, profile: text(x.profile, 64), comment,
         disabled: x.disabled === true || x.disabled === 'true' || x.disabled === 'yes',
         bytes_in: int(x.bytes_in) ?? 0, bytes_out: int(x.bytes_out) ?? 0, limit_bytes_total: int(x.limit_bytes_total) || null,
         uptime_seconds: int(x.uptime), ...parseStamps(comment) };
     }).filter((x) => x.name);
     await q('delete from router_users where router_id = $1', [routerId]);
     if (u.length) {
-      await q(`insert into router_users (router_id, name, profile, comment, disabled, bytes_in, bytes_out, limit_bytes_total, uptime_seconds, activated_at, expires_at)
-               select $1, x.name, x.profile, x.comment, x.disabled, x.bytes_in, x.bytes_out, x.limit_bytes_total, x.uptime_seconds, x.activated_at, x.expires_at
-                 from jsonb_to_recordset($2::jsonb) as x(name text, profile text, comment text, disabled boolean, bytes_in bigint, bytes_out bigint,
+      await q(`insert into router_users (router_id, name, ros_id, profile, comment, disabled, bytes_in, bytes_out, limit_bytes_total, uptime_seconds, activated_at, expires_at)
+               select $1, x.name, x.ros_id, x.profile, x.comment, x.disabled, x.bytes_in, x.bytes_out, x.limit_bytes_total, x.uptime_seconds, x.activated_at, x.expires_at
+                 from jsonb_to_recordset($2::jsonb) as x(name text, ros_id text, profile text, comment text, disabled boolean, bytes_in bigint, bytes_out bigint,
                       limit_bytes_total bigint, uptime_seconds bigint, activated_at timestamptz, expires_at timestamptz)
                on conflict (router_id, name) do nothing`,
         [routerId, JSON.stringify(u)]);

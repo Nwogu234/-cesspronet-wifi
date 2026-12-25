@@ -1,5 +1,8 @@
 'use server';
+import { randomBytes } from 'node:crypto';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { AGENT_TOKEN_COOKIE, newAgentApiToken } from '@/lib/agent';
 import { one, q, tx } from '@/lib/db';
 import { requireOwner } from '@/lib/auth';
 import { str } from '@/lib/format';
@@ -99,4 +102,65 @@ export async function resetTwoStep(form: FormData) {
   await alertLordAdmins('Two-step login was reset',
     `${me.full_name} reset two-step login for ${done}. They set it up again at their next login. If this was not expected, check the Team page.`, null);
   back(`Two-step login for ${done} was reset. They set it up again at their next login.`, true);
+}
+
+// ---------------------------------------------------------------- agent accounts (Muse)
+// An agent account has no password and can't open /admin. It works only through /api/agent/* with a key
+// that a Lord admin makes here. The key lasts 30 days at most, and making a new one stops the old one.
+
+/** Makes an agent account. */
+export async function createAgent(form: FormData) {
+  const me = await requireOwner();
+  const name = str(form, 'name').replace(/\s+/g, ' ').trim();
+  if (!/^[A-Za-z0-9 ._-]{2,60}$/.test(name)) back('Give the agent a short name (letters and numbers).');
+  await q(`insert into admins (full_name, email, password_hash, role, granted_by, granted_at)
+           values ($1, $2, null, 'agent', $3, now())`, [name, `agent-${randomBytes(6).toString('hex')}@agents.invalid`, me.id]);
+  back(`Agent account ${name} made. Make it a key below.`, true);
+}
+
+/** Makes a new key for an agent account (shown once) and stops any older key. */
+export async function issueAgentKey(form: FormData) {
+  const me = await requireOwner();
+  const id = str(form, 'id');
+  if (!UUID.test(id)) back('That agent was not found.');
+  const { token, hash } = newAgentApiToken();
+  const name = await tx(async (c) => {
+    const a = (await c.query<{ full_name: string }>(`select full_name from admins where id = $1 and role = 'agent' and active for update`, [id])).rows[0];
+    if (!a) return null;
+    await c.query(`update agent_tokens set revoked_at = now(), revoked_by = $2 where admin_id = $1 and revoked_at is null`, [id, me.id]);
+    await c.query(`insert into agent_tokens (admin_id, token_hash, created_by, expires_at) values ($1, $2, $3, now() + interval '30 days')`, [id, hash, me.id]);
+    return a.full_name;
+  });
+  if (!name) back('That agent was not found, or it is switched off.');
+  // Handed to the page in a short-lived cookie, never in the address bar.
+  (await cookies()).set(AGENT_TOKEN_COOKIE, token, { httpOnly: true, sameSite: 'strict', secure: siteUrl().startsWith('https://'), path: '/admin/team', maxAge: 120 });
+  await alertLordAdmins('New agent key made', `${me.full_name} made a new 30-day key for the agent account ${name}. Any older key for it has stopped working.`, me.id);
+  back(`New key for ${name}. Copy it now: it is shown only once.`, true);
+}
+
+/** Stops an agent's key at once. With "off", also switches the account off. */
+export async function stopAgent(form: FormData) {
+  const me = await requireOwner();
+  const id = str(form, 'id');
+  const off = str(form, 'off') === '1';
+  if (!UUID.test(id)) back('That agent was not found.');
+  const name = await tx(async (c) => {
+    const a = (await c.query<{ full_name: string }>(`select full_name from admins where id = $1 and role = 'agent' for update`, [id])).rows[0];
+    if (!a) return null;
+    await c.query(`update agent_tokens set revoked_at = now(), revoked_by = $2 where admin_id = $1 and revoked_at is null`, [id, me.id]);
+    if (off) await c.query(`update admins set active = false, changed_at = now() where id = $1`, [id]);
+    return a.full_name;
+  });
+  if (!name) back('That agent was not found.');
+  await alertLordAdmins(off ? 'Agent account switched off' : 'Agent key stopped', `${me.full_name} ${off ? 'switched off the agent account' : 'stopped the key of'} ${name}.`, me.id);
+  back(off ? `${name} is switched off and its key no longer works.` : `${name}'s key no longer works.`, true);
+}
+
+/** Switches an agent account back on (it still needs a new key). */
+export async function restartAgent(form: FormData) {
+  await requireOwner();
+  const id = str(form, 'id');
+  if (!UUID.test(id)) back('That agent was not found.');
+  await q(`update admins set active = true, changed_at = now() where id = $1 and role = 'agent'`, [id]);
+  back('Agent switched back on. Make it a new key.', true);
 }

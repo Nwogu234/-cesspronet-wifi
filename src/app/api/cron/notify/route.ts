@@ -1,4 +1,5 @@
 // auth: Authorization: Bearer CRON_SECRET; a missing CRON_SECRET refuses every call.
+import { q } from '@/lib/db';
 import { NextResponse } from 'next/server';
 import { runDueNotifications } from '@/lib/push';
 
@@ -11,5 +12,7 @@ export const maxDuration = 60;
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) return NextResponse.json({ error: 'unauthorised' }, { status: 401 });
+  // The agent call log holds IP addresses: keep one year.
+  await q(`delete from agent_calls where at < now() - interval '1 year'`).catch(() => {});
   return NextResponse.json(await runDueNotifications());
 }
