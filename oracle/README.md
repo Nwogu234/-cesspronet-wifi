@@ -17,7 +17,9 @@ Nothing here is run without Clemence's yes, and Gilfoyle reviews every file firs
 3. **SSH in once** and run `sudo bash setup.sh` from a copy of this folder. Note the server's WireGuard
    public key it prints.
 4. **No admin WireGuard peers** (Clemence, 25 Dec: people and agents work only through the Cesspro admin
-   website; the worker holds the router tunnels). Skip `add-peer.sh` for people.
+   website; the worker holds the router tunnels). `add-peer.sh` takes router addresses only.
+   **If setup.sh was run before 25 Dec 11:30 UTC**, remove its old admin forwarding rule once:
+   `sudo iptables -D FORWARD -i wg0 -o wg0 -s 10.77.0.96/27 -d 10.77.0.0/27 -p tcp -m multiport --dports 8443,8291 -j ACCEPT && sudo netfilter-persistent save`
 5. **SSH through Oracle Bastion, then close port 22.** Console: Identity & Security > Bastion > Create bastion,
    target VCN cesspro-vcn, target subnet cesspro-subnet, client CIDR allowlist = the admin's own public IP /32.
    Create a session of type *SSH port forwarding* to the instance's private IP, port 22, with a fresh SSH key,

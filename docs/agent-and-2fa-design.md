@@ -86,6 +86,9 @@ backup is stored in Postgres or Vercel.
   which has a token.
 - If a Lord admin loses both the phone and the codes, another Lord admin can reset their TOTP from the Team page.
   If there's no other Lord admin, a reset needs a one-off env flag `TOTP_RESET_EMAIL=<email>` and a redeploy.
+  The code then clears TOTP for that one admin only, once (it records the reset, so a second login with
+  the flag still set does nothing). It logs the reset and notifies the other Lord admins. Remove the env var
+  straight after use. The Team guide says the same.
 - A failed second step counts in `admin_login_attempts` like a failed password.
 
 ## 6. Order of work
