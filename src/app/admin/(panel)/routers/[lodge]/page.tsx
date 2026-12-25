@@ -7,7 +7,7 @@ import { when } from '@/lib/format';
 import { flagWatching } from '@/lib/router-flags';
 import { TOKEN_COOKIE } from '@/lib/routers';
 import { AutoRefresh } from './auto-refresh';
-import { cancelCommand, createCodes, issueAgentToken, topUp, userAction } from '../../../router-actions';
+import { cancelCommand, confirmCommand, createCodes, issueAgentToken, topUp, userAction } from '../../../router-actions';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -16,7 +16,7 @@ type Router = { id: string; last_seen_at: Date | null; online: boolean; identity
 type User = { name: string; profile: string | null; comment: string | null; disabled: boolean; used: string; limit_bytes_total: string | null;
   activated_at: Date | null; expires_at: Date | null; seconds_left: number | null; connected: boolean };
 type Session = { user_name: string; mac: string | null; address: string | null; uptime_seconds: string | null; bytes: string };
-type Cmd = { id: string; kind: string; payload: { name?: string; names?: string[]; batch?: string; add_mb?: number; add_minutes?: number };
+type Cmd = { id: string; kind: string; payload: { name?: string; names?: string[]; batch?: string; add_mb?: number; add_minutes?: number; service?: string; action?: string; range?: string };
   status: string; requested_at: Date; done_at: Date | null; result: unknown; by: string };
 
 function size(bytes: number | string | null): string {
@@ -30,7 +30,7 @@ function span(seconds: number | string | null): string {
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
 }
-const KIND: Record<string, string> = { create_users: 'Create codes', top_up: 'Top up', disable_user: 'Disable', enable_user: 'Enable', kick: 'End session' };
+const KIND: Record<string, string> = { create_users: 'Create codes', top_up: 'Top up', disable_user: 'Disable', enable_user: 'Enable', kick: 'End session', service_set: 'Router service', backup_pull: 'Backup' };
 
 export default async function RouterPage({ params, searchParams }: { params: Promise<{ lodge: string }>; searchParams: Promise<{ e?: string; ok?: string; q?: string }> }) {
   const admin = await requireAdmin();
@@ -153,12 +153,17 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
           {cmds.map((c) => (
             <tr key={c.id}>
               <td>{when(c.requested_at)}</td><td>{KIND[c.kind] ?? c.kind}</td>
-              <td>{c.payload.name ?? (c.payload.names ? `${c.payload.names.length} new (${c.payload.batch})` : '')}
+              <td>{c.kind === 'service_set' ? `${c.payload.action === 'restrict' ? 'Limit' : 'Switch off'} ${c.payload.service}${c.payload.range ? ` to ${c.payload.range === 'mkc' ? 'MKController' : 'the tunnel'}` : ''}` : c.payload.name ?? (c.payload.names ? `${c.payload.names.length} new (${c.payload.batch})` : '')}
                 {c.kind === 'top_up' && <span className="muted"> +{c.payload.add_mb ?? 0} MB, +{Math.round((c.payload.add_minutes ?? 0) / 60)} h</span>}</td>
               <td>{c.by}</td>
               <td>{c.status === 'done' ? <span className="tag ok">Done {when(c.done_at)}</span>
                 : c.status === 'failed' ? <><span className="tag bad">Failed</span>{typeof c.result === 'string' && <span className="muted"> {c.result}</span>}</>
                 : c.status === 'cancelled' ? <span className="tag">Cancelled</span>
+                : c.status === 'awaiting_confirm' ? <><span className="tag warn">Needs a Lord admin to confirm</span>
+                    {owner && <> <form action={confirmCommand} className="inline"><input type="hidden" name="lodge_id" value={lodgeId} />
+                      <input type="hidden" name="id" value={c.id} /> <button className="sm">Confirm</button></form>
+                      <form action={cancelCommand} className="inline"><input type="hidden" name="lodge_id" value={lodgeId} />
+                      <input type="hidden" name="id" value={c.id} /> <button className="alt sm">Refuse</button></form></>}</>
                 : <>{c.status === 'sent' ? <span className="tag warn">With the router</span> : <span className="tag">Waiting</span>}
                     {owner && c.status === 'queued' && <form action={cancelCommand} className="inline"><input type="hidden" name="lodge_id" value={lodgeId} />
                       <input type="hidden" name="id" value={c.id} /> <button className="alt sm">Cancel</button></form>}</>}</td>

@@ -99,6 +99,21 @@ export async function createCodes(form: FormData) {
 export async function cancelCommand(form: FormData) {
   await requireOwner();
   const lodgeId = str(form, 'lodge_id'), id = str(form, 'id');
-  if (UUID.test(id)) await q(`update router_commands set status = 'cancelled', done_at = now() where id = $1 and status = 'queued'`, [id]);
+  if (UUID.test(id)) await q(`update router_commands set status = 'cancelled', done_at = now() where id = $1 and status in ('queued', 'awaiting_confirm')`, [id]);
   back(lodgeId, 'Cancelled.', true);
+}
+
+/** A Lord admin lets a router change that an agent asked for go ahead. It is recorded who confirmed it. */
+export async function confirmCommand(form: FormData) {
+  const admin = await requireOwner();
+  const lodgeId = str(form, 'lodge_id'), id = str(form, 'id');
+  if (!UUID.test(id) || !UUID.test(lodgeId)) back(lodgeId, 'That command was not found.');
+  const row = await one<{ hash: string | null }>(
+    `update router_commands c set status = 'queued', confirmed_by = $2, confirmed_at = now()
+       from routers r where r.id = c.router_id and r.lodge_id = $3 and c.id = $1 and c.status = 'awaiting_confirm'
+     returning r.agent_token_hash hash`, [id, admin.id, lodgeId]);
+  if (!row) back(lodgeId, 'That command was not waiting for a confirm.');
+  await flagCommands(row!.hash);
+  revalidatePath(`/admin/routers/${lodgeId}`);
+  back(lodgeId, 'Confirmed. It runs at the tunnel worker’s next check.', true);
 }

@@ -161,16 +161,18 @@ export async function saveReport(routerId: string, r: Report): Promise<{ session
 export type Command = { id: string; kind: string; payload: Record<string, unknown> };
 
 /** Hands the router its queued commands, oldest first, and marks them sent. */
-export async function claimCommands(routerId: string): Promise<Command[]> {
+export async function claimCommands(routerId: string, viaWorker = false): Promise<Command[]> {
+  // service_set is run only by the tunnel worker (it sends its own token as well); a router's own check-in never gets it.
   // A command sent but never answered for 10 minutes is offered again (the router may have restarted),
   // but only kinds that are safe to run twice. A stale top_up or create_users stays 'sent' for an admin to check.
   return q<Command>(
     `update router_commands set status = 'sent', sent_at = now()
       where id in (select id from router_commands
-                    where router_id = $1 and (status = 'queued' or (status = 'sent' and sent_at < now() - interval '10 minutes'
+                    where router_id = $1 and ($2::boolean or kind not in ('service_set', 'backup_pull'))
+                      and (status = 'queued' or (status = 'sent' and sent_at < now() - interval '10 minutes'
                                                        and kind in ('disable_user', 'enable_user', 'kick')))
                     order by requested_at limit 20 for update skip locked)
-      returning id, kind::text, payload`, [routerId]);
+      returning id, kind::text, payload`, [routerId, viaWorker]);
 }
 
 /** Records how a command went. A finished create_users puts the new codes into the shop's stock. */

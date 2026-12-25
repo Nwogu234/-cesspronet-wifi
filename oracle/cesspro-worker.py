@@ -33,6 +33,10 @@ REPORT_EVERY = 30 * 60
 TIMEOUT = 20
 NAME = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
 PROFILE = re.compile(r'^[A-Za-z0-9 _.-]{1,64}$')
+# service_set: the only services, actions and address ranges the worker will ever set (design section 3).
+SERVICES = ('telnet', 'ftp', 'api', 'www', 'www-ssl', 'api-ssl', 'winbox', 'ssh')
+TUNNEL_RANGE = '10.77.0.0/24'
+CIDR = re.compile(r'^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}/(3[0-2]|[12]?\d)$')
 UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 
 running = True
@@ -70,10 +74,15 @@ def load_config():
 
 # ------------------------------------------------------------------ website
 
+WORKER_TOKEN = ''  # set in main(); sent with router reports so the site may hand over worker-only commands
+
+
 def site_call(site, token, method, path, body=None):
     data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(site + path, data=data, method=method, headers={
-        'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'User-Agent': 'cesspro-worker/1'})
+    headers = {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'User-Agent': 'cesspro-worker/1'}
+    if path == '/api/router/report' and WORKER_TOKEN:
+        headers['X-Cesspro-Worker'] = 'Bearer ' + WORKER_TOKEN
+    req = urllib.request.Request(site + path, data=data, method=method, headers=headers)
     # Default context: the site's certificate is checked against the system CA store.
     with urllib.request.urlopen(req, timeout=TIMEOUT, context=ssl.create_default_context()) as res:
         raw = res.read(5_000_000)
@@ -107,6 +116,8 @@ class Router:
         self.user = c['api_user']
         self.password = c['api_password']
         self.token = c['router_token']
+        # This router's MKController address range, for service_set range "mkc" (optional).
+        self.mkc_range = c.get('mkc_range') if CIDR.match(str(c.get('mkc_range', ''))) else None
         self.pin = c['cert_sha256'].replace(':', '').lower()
         ctx = ssl.create_default_context(cadata=c['cert_pem'])
         ctx.check_hostname = False  # the router is reached by its tunnel address; the pin below names it exactly
@@ -206,8 +217,29 @@ class Router:
                     raise RuntimeError(f'code already on router: {n} (nothing was added)')
             for n in names:
                 self.rest('PUT', '/ip/hotspot/user', {'name': n, 'profile': profile, 'comment': comment})
+        elif kind == 'service_set':
+            self.service_set(str(p.get('service', '')), str(p.get('action', '')), str(p.get('range', '')))
         else:
             raise RuntimeError('unknown command')
+
+    def service_set(self, service, action, rng):
+        # Only fixed values; nothing typed by anyone reaches the router.
+        if service not in SERVICES or action not in ('disable', 'restrict'):
+            raise RuntimeError('service or action not allowed')
+        # www-ssl carries this worker's own connection: it may only ever be limited to the tunnel.
+        if service == 'www-ssl' and not (action == 'restrict' and rng == 'tunnel'):
+            raise RuntimeError('www-ssl can only be limited to the tunnel')
+        found = self.find('/ip/service', name=service)
+        if not found:
+            raise RuntimeError('no such service on this router')
+        sid = urllib.parse.quote(found[0]['.id'])
+        if action == 'disable':
+            self.rest('PATCH', '/ip/service/' + sid, {'disabled': 'true'})
+            return
+        address = TUNNEL_RANGE if rng == 'tunnel' else self.mkc_range if rng == 'mkc' else None
+        if not address:
+            raise RuntimeError('no such address range for this router')
+        self.rest('PATCH', '/ip/service/' + sid, {'address': address})
 
 
 # ------------------------------------------------------------------ loop
@@ -239,7 +271,9 @@ def serve(site, router, done):
 def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    global WORKER_TOKEN
     site, wtoken, routers = load_config()
+    WORKER_TOKEN = wtoken
     log(f'cesspro-worker started for {len(routers)} router(s)')
     done = {}  # command ids already run, so a command offered twice never runs twice
     last_full = 0.0

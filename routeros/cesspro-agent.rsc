@@ -70,6 +70,8 @@
     :local p ($c->"payload"); :local kind ($c->"kind")
     # Payload values are only ever passed as values to commands below, never run as script text.
     :if ([:len [:find $cpDone ($c->"id")]] > 0) do={ :set kind "already-done"; :set msg "already run" }
+    # Anything this script does not know (for example service_set, which only the tunnel worker runs) fails, never "done".
+    :if ([:len [:find {"already-done";"disable_user";"enable_user";"kick";"top_up";"create_users"} $kind]] = 0) do={ :set ok false; :set msg "this command needs the tunnel worker" }
     :do {
       :if ($kind = "disable_user") do={
         /ip hotspot user set [find name=($p->"name")] disabled=yes

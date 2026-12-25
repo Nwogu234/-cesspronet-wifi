@@ -57,11 +57,15 @@ user. It never goes in the repo, the unit file, chat, Slack or shell history.
       "api_password": "...",
       "router_token": "cra_... (the key from Admin > Router panel > Router key for this lodge)",
       "cert_sha256": "ab12...",
-      "cert_pem": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n"
+      "cert_pem": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n",
+      "mkc_range": "the MKController address range Block A' used, such as 1.2.3.4/32 (optional)"
     }
   ]
 }
 ```
+
+`mkc_range` is only used when a Lord admin confirms a "limit to MKController" service change. Without it such a
+change fails safely and nothing on the router is touched.
 
 Rotate a router's key from the panel, its API password on the router, or the worker token, whenever anyone
 with access leaves; then update this file and `sudo systemctl restart cesspro-worker`.
