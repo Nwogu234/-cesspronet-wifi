@@ -70,6 +70,12 @@ change fails safely and nothing on the router is touched.
 Rotate a router's key from the panel, its API password on the router, or the worker token, whenever anyone
 with access leaves; then update this file and `sudo systemctl restart cesspro-worker`.
 
+## Never
+
+- **Never switch off www-ssl on a router, and never limit it to anything but the tunnel (10.77.0.0/24).** It is the
+  worker's own way in. As long as it stays open to the tunnel, a wrong change to winbox, api, api-ssl, www or ssh
+  can always be undone from the panel. The site and the worker both refuse any other www-ssl change; keep it so.
+
 ## Good to know
 
 - The server holds every router's key, so turn on two-step login (MFA) for the Oracle account before launch.
