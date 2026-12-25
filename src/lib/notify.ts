@@ -81,3 +81,12 @@ export async function alertAdmins(subject: string, text: string) {
   await Promise.allSettled(jobs);
   console.warn(`[alert] ${subject}: ${text}`);
 }
+
+/** Emails every active Lord admin except one (the person the event is about), and the alert address. */
+export async function alertLordAdmins(subject: string, text: string, exceptAdminId: string | null) {
+  const rows = await q<{ email: string }>(
+    `select coalesce(c.email, a.email) email from admins a left join customers c on c.id = a.customer_id
+      where a.active and a.role = 'owner' and a.id is distinct from $1`, [exceptAdminId]);
+  await Promise.allSettled(rows.filter((r) => r.email?.includes('@')).map((r) => email(r.email, subject, text)));
+  await alertAdmins(subject, text);
+}

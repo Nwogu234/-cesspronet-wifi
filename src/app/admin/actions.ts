@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { one, q } from '@/lib/db';
-import { requireAdmin, requireOwner, signInAdmin, signOutAdmin } from '@/lib/auth';
+import { requireAdmin, requireOwner, signOutAdmin, startAdminSession } from '@/lib/auth';
 import { parseCodes } from '@/lib/csv';
 import { normalisePhone, str } from '@/lib/format';
 import { setTestModeCookie, testMode } from '@/lib/mode';
@@ -37,8 +37,7 @@ export async function adminLogin(form: FormData) {
   if (!match) redirect('/admin/login?e=1');
   // Customer passwords may be as short as 6; admin needs a stronger one.
   if (match.customer_id && password.length < ADMIN_MIN_PASSWORD) redirect('/admin/login?e=short');
-  await signInAdmin(match.id);
-  redirect('/admin');
+  await startAdminSession(match.id); // asks for the two-step code, or TOTP setup, when needed
 }
 
 // security-reviewed: only clears the caller's own admin cookie.

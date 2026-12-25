@@ -40,7 +40,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       { href: '/admin/leads', label: 'Leads', badge: newLeads },
       { href: '/admin/jobs', label: 'Jobs' },
     ] },
-    ...(isLordAdmin(admin) ? [{ title: 'Settings', items: [{ href: '/admin/team', label: 'Team and access' }] }] : []),
+    { title: 'Settings', items: [
+      ...(isLordAdmin(admin) ? [{ href: '/admin/team', label: 'Team and access' }] : []),
+      { href: '/admin/login/setup', label: 'Two-step login' },
+    ] },
   ];
   return (
     <div className="admin-shell">

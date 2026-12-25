@@ -35,6 +35,10 @@ export default function TeamGuide() {
 
       <h2 id="admin">The admin side</h2>
       <p className="muted">Log in at <Link href="/admin">/admin</Link>. A Lord admin can do everything, including giving other people admin access on the Team page. Admins can do everything except manage the team, add or remove lodges and mark refunds.</p>
+      <p className="muted"><strong>Two-step login.</strong> Lord admins must use an authenticator app: after the password, admin asks for a 6-digit code.
+        Admins can turn it on too (Settings, Two-step login). Keep the 10 recovery codes somewhere private; each one works once if the phone is lost.
+        If someone loses both, another Lord admin presses Reset two-step login on the Team page. If no other Lord admin can, the site owner sets
+        TOTP_RESET_EMAIL to that person&apos;s email in Vercel and redeploys; it resets that one login once. Delete the setting straight after.</p>
       <div className="card">
         <h3>1. Lodges</h3>
         <p>One lodge is one router. Add a lodge, rename it, switch it off, or delete it. A lodge with sales can only be switched off, so its history is kept.</p>

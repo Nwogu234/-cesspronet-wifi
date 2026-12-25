@@ -90,6 +90,11 @@ backup is stored in Postgres or Vercel.
   the flag still set does nothing). It logs the reset and notifies the other Lord admins. Remove the env var
   straight after use. The Team guide says the same.
 - A failed second step counts in `admin_login_attempts` like a failed password.
+- Built (step 2): the whole thing is off until `TOTP_KEY` is set, so shipping the code changes nothing on its own.
+  "Once" for `TOTP_RESET_EMAIL` means once per deployment: the reset records `VERCEL_DEPLOYMENT_ID` in
+  `admins.totp_env_reset_deploy` (migration 0016) and does nothing again until a new deployment.
+  The setup secret and recovery codes are shown from a sealed httpOnly cookie scoped to `/admin/login/setup`
+  (10 minutes), never in a URL. Turning TOTP on or resetting it moves `changed_at`, which ends older sessions.
 
 ## 6. Order of work
 
