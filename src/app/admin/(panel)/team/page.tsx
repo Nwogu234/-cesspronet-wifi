@@ -2,9 +2,9 @@ import { requireOwner, roleLabel } from '@/lib/auth';
 import { one, q } from '@/lib/db';
 import { normalisePhone, when } from '@/lib/format';
 import { siteUrl } from '@/lib/paystack';
-import { changeAdmin, grantAdmin, teamResetLink } from '../../team-actions';
+import { changeAdmin, grantAdmin, resetTwoStep, teamResetLink } from '../../team-actions';
 
-type Member = { id: string; name: string; email: string; role: string; active: boolean; linked: boolean;
+type Member = { id: string; name: string; email: string; role: string; active: boolean; linked: boolean; totp: boolean;
   granted_at: Date | null; granted_by: string | null };
 type Found = { id: string; full_name: string; email: string | null; phone: string | null; admin_role: string | null; admin_active: boolean | null };
 
@@ -13,7 +13,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
   const sp = await searchParams;
   const members = await q<Member>(
     `select a.id, coalesce(c.full_name, a.full_name) name, coalesce(c.email, a.email) email, a.role, a.active,
-            a.customer_id is not null linked, a.granted_at, coalesce(gc.full_name, g.full_name) granted_by
+            a.customer_id is not null linked, a.totp_enabled_at is not null totp, a.granted_at, coalesce(gc.full_name, g.full_name) granted_by
        from admins a
        left join customers c on c.id = a.customer_id
        left join admins g on g.id = a.granted_by
@@ -49,6 +49,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
         <div className="card" key={m.id}>
           <strong>{m.name}</strong> <span className={`tag ${m.role === 'owner' ? 'ok' : ''}`}>{roleLabel(m.role)}</span>
           {!m.active && <> <span className="tag warn">switched off</span></>}
+          {m.totp ? <> <span className="tag ok">two-step on</span></> : m.role === 'owner' ? <> <span className="tag warn">no two-step yet</span></> : null}
           {m.id === me.id && <span className="muted"> · you</span>}
           <div className="muted">
             {m.email} · {m.linked ? 'logs in with their WiFi account' : 'separate admin login'}
@@ -67,6 +68,12 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
                 <form action={teamResetLink} style={{ flex: '0 0 auto' }}>
                   <input type="hidden" name="id" value={m.id} />
                   <button className="sm alt">Password reset link</button>
+                </form>
+              )}
+              {m.totp && (
+                <form action={resetTwoStep} style={{ flex: '0 0 auto' }}>
+                  <input type="hidden" name="id" value={m.id} />
+                  <button className="sm alt">Reset two-step login</button>
                 </form>
               )}
               <form action={changeAdmin} style={{ flex: '0 0 auto' }}>

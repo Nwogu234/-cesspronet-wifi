@@ -4,6 +4,7 @@ import { one, q, tx } from '@/lib/db';
 import { requireOwner } from '@/lib/auth';
 import { str } from '@/lib/format';
 import { makeTeamResetLink } from '@/lib/account';
+import { alertLordAdmins } from '@/lib/notify';
 import { siteUrl } from '@/lib/paystack';
 
 // Team access. Only a Lord admin (role 'owner') can give, change or take away admin access.
@@ -73,4 +74,29 @@ export async function teamResetLink(form: FormData) {
   if (!a?.customer_id) back('This login is not linked to a WiFi account.');
   const token = await makeTeamResetLink(a!.customer_id!, me.id);
   redirect(`/admin/team?link=${encodeURIComponent(`${siteUrl()}/reset-password?t=${token}`)}&for=${encodeURIComponent(a!.name)}`);
+}
+
+/**
+ * Clears someone's two-step login (they lost their phone and their recovery codes). Lord admin only, never your own.
+ * Their sessions end; a Lord admin then sets it up again at next login. The other Lord admins are told.
+ */
+export async function resetTwoStep(form: FormData) {
+  const me = await requireOwner();
+  const id = str(form, 'id');
+  if (!UUID.test(id) || id === me.id) back('You cannot reset your own two-step login here.');
+  const done = await tx(async (c) => {
+    const r = await c.query<{ name: string }>(
+      `update admins a set totp_secret_enc = null, totp_enabled_at = null, totp_last_step = null,
+              totp_reset_at = now(), totp_reset_by = $2, changed_at = now()
+        where a.id = $1 and a.role <> 'agent' and a.totp_enabled_at is not null
+        returning coalesce((select c.full_name from customers c where c.id = a.customer_id), a.full_name) name`, [id, me.id]);
+    if (!r.rows[0]) return null;
+    await c.query('delete from admin_recovery_codes where admin_id = $1', [id]);
+    return r.rows[0].name;
+  });
+  if (!done) back('That person does not have two-step login on.');
+  console.warn(`[security] two-step login for admin ${id} reset by ${me.id}`);
+  await alertLordAdmins('Two-step login was reset',
+    `${me.full_name} reset two-step login for ${done}. They set it up again at their next login. If this was not expected, check the Team page.`, null);
+  back(`Two-step login for ${done} was reset. They set it up again at their next login.`, true);
 }
