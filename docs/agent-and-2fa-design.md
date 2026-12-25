@@ -9,15 +9,18 @@ its own named account, so everything it does can be traced back to it.
 `admins.role` gets a third value, `agent`, next to `owner` (Lord admin) and `admin`.
 
 - An agent account has **no password and no /admin login**. It works only through `/api/agent/*` with a token.
-- What it can reach: router list and status, active sessions, hotspot users (name, profile, usage, expiry),
-  stock counts per lodge and plan. It can't reach the Team page, lodge add or delete, refunds, customers,
+- What it can reach: router list and status, active sessions, hotspot users (profile, usage, expiry),
+  stock counts per lodge and plan. **Codes are masked** (hotspot user names are the codes, and unused ones are
+  worth money): the agent sees only the last 4 characters (`****1234`), plus the router-side id (`.id`).
+  Guest MAC and IP addresses are masked too (`aa:bb:**:**:**:ff`, `10.5.x.x`). It can't reach the Team page, lodge add or delete, refunds, customers,
   orders, sales or leads.
 - Only a Lord admin can create, renew or revoke an agent account or its token.
 
 ## 2. Agent token
 
 - Format `cag_` + 32 random bytes (base64url), 256 bits. It's shown once when made, and only
-  `sha256(token)` is stored (`agent_tokens.token_hash`, unique).
+  `sha256(token)` is stored (`agent_tokens.token_hash`, unique). It's shown once through a short-lived
+  httpOnly cookie read by the next page, the same as the router key. It never goes in a URL.
 - Columns: `id, admin_id (agent), token_hash, created_by, created_at, expires_at (<= created_at + 30 days),
   revoked_at, revoked_by, last_used_at, last_used_ip`.
 - **One live token per agent account.** Making a new one revokes the old.
@@ -32,7 +35,7 @@ its own named account, so everything it does can be traced back to it.
 | Kind | Agent | Notes |
 |---|---|---|
 | read status, sessions, users, stock | yes | |
-| `disable_user`, `enable_user`, `kick` | yes | existing command kinds, existing validation |
+| `disable_user`, `enable_user`, `kick` | yes | addressed by router-side `.id` (never the full code); existing validation |
 | `create_users`, `top_up` | **no** | they add stock worth money, so they stay with people |
 | `service_set` (new) | request only | needs a Lord admin's Confirm (below) |
 | `backup_pull` (new) | yes | encrypted .backup only (below) |
@@ -49,14 +52,19 @@ its own named account, so everything it does can be traced back to it.
 
 **`backup_pull`:** the worker runs `/system backup save` with a password held only in worker.json on the
 server (`backup_password`, one per router). It downloads the file over the tunnel, deletes it from the
-router, and keeps it in `/var/lib/cesspro/backups/<lodge>/` (0700) on the Oracle server, rotating to the
-last 8. The website stores only the name, size, sha256 and time. The agent never sees the password, and no
+router, and **encrypts it at once with `age`** to a public key (`backup_age_recipient` in worker.json). The
+private key is kept offline by Clemence or Paschal, never on Oracle. Only the `.age` file is kept, in
+`/var/lib/cesspro/backups/<lodge>/` (0700) on the Oracle server, rotating to the last 8. The plain file is
+removed straight away. The RouterOS backup password stays as a second layer. The website stores only the name, size, sha256 and time. The agent never sees the password, and no
 backup is stored in Postgres or Vercel.
 
 ## 4. Logging and notices
 
 - New table `agent_calls`: `id, token_id, admin_id, at, ip, method, path, status`. Every agent request is
-  logged, including refused ones. Rows are never deleted.
+  logged, including refused ones. Rows are kept for **1 year** (they hold IPs), and the existing daily cron
+  deletes older rows.
+- Rate-limit counters live in Upstash (`INCR` with expiry, per token per minute and hour), not Postgres, so a
+  busy agent doesn't wake Neon. If Upstash is down, agent routes fail closed with 503.
 - `router_commands` already records `requested_by`. It gains `via_token uuid null` and `confirmed_by`.
 - Each agent command sends a notice to the Lord admins (the existing web push and email), and the
   router page shows "requested by Muse (agent)".
@@ -69,8 +77,15 @@ backup is stored in Postgres or Vercel.
 - The secret is encrypted at rest with AES-256-GCM, using a key from env `TOTP_KEY` (32 bytes, Production
   only, Sensitive). It's stored as `totp_secret_enc` and is never shown again after setup.
 - There are 10 recovery codes, each 10 random characters, stored as sha256 and shown once. Using one burns it.
+- It applies to **every** login path into /admin: the owner email/password login and the linked customer
+  login. The second step is checked in the one shared function that issues the admin session.
 - **Required for Lord admins.** After the feature ships, a Lord admin without TOTP is sent to the setup page
-  on next login and can't use /admin until done. Optional for `admin`. Not used for `agent`, which has a token.
+  on next login, and that page is the only page they can open until setup is done. Setup is reachable with just the
+  password, so it can never lock out the last Lord admin. Setup finishes only after the person enters a live code
+  *and* one recovery code, which proves both work before enforcement. Optional for `admin`. Not used for `agent`,
+  which has a token.
+- If a Lord admin loses both the phone and the codes, another Lord admin can reset their TOTP from the Team page.
+  If there's no other Lord admin, a reset needs a one-off env flag `TOTP_RESET_EMAIL=<email>` and a redeploy.
 - A failed second step counts in `admin_login_attempts` like a failed password.
 
 ## 6. Order of work

@@ -27,13 +27,12 @@
 /ip address add address=($me . "/24") interface=wg-cesspro comment="cesspro tunnel"
 
 # Firewall. New rules go to the top of their chain (or simply in, if the chain is empty).
-# Input: only the worker reaches the API; admins (Paschal, Muse) reach WebFig and WinBox; all through the tunnel.
+# Input: only the worker (10.77.0.1) reaches the API through the tunnel; nothing else on the tunnel is accepted.
 :local first [/ip firewall filter find where chain=input dynamic=no]
 :if ([:len $first] > 0) do={
   /ip firewall filter add chain=input in-interface=wg-cesspro action=drop comment="cesspro tunnel: nothing else" place-before=($first->0)
 } else={ /ip firewall filter add chain=input in-interface=wg-cesspro action=drop comment="cesspro tunnel: nothing else" }
 :local drop [/ip firewall filter find where comment="cesspro tunnel: nothing else"]
-/ip firewall filter add chain=input in-interface=wg-cesspro src-address=10.77.0.96/27 protocol=tcp dst-port=8443,8291 action=accept place-before=($drop->0) comment="cesspro admins"
 /ip firewall filter add chain=input in-interface=wg-cesspro src-address=10.77.0.1 protocol=tcp dst-port=8443 action=accept place-before=($drop->0) comment="cesspro worker API"
 # Forward: nothing crosses between the tunnel and the lodge network, either way (guests never see the tunnel,
 # and the server can never reach a guest's device).
