@@ -1,7 +1,8 @@
-// auth: per-router agent token (Bearer cra_...), checked by routerFromRequest.
+// auth: per-router agent token (Bearer cra_...), checked by routerFromRequest. The tunnel worker also sends its own
+// token in X-Cesspro-Worker (checked by isWorker), which is the only way worker-only commands are handed out.
 import { NextResponse, type NextRequest } from 'next/server';
 import { clearFlag } from '@/lib/router-flags';
-import { claimCommands, routerFromRequest, saveReport, type Report } from '@/lib/routers';
+import { claimCommands, isWorker, routerFromRequest, saveReport, type Report } from '@/lib/routers';
 
 const MAX_BYTES = 4_000_000;
 
@@ -16,6 +17,6 @@ export async function POST(req: NextRequest) {
   if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'bad json' }, { status: 400 });
   await clearFlag(router.hash); // before claiming, so a command queued from now on raises it again
   const saved = await saveReport(router.id, body);
-  const commands = await claimCommands(router.id);
+  const commands = await claimCommands(router.id, isWorker(req.headers.get('x-cesspro-worker')));
   return NextResponse.json({ ok: true, saved, commands });
 }

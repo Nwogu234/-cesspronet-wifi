@@ -56,6 +56,14 @@ its own named account, so everything it does can be traced back to it.
   `confirmed_by` and `confirmed_at`. Telnet and ftp `disable` need no confirm.
 - The worker carries these out through REST `/ip/service` set, and refuses any service or value not on the list.
 
+**Built (step 4a):** `POST /api/agent/routers/<lodge>/commands` takes `{kind, user}` (user = router `.id`) or
+`{kind:'service_set', service, action, range}`; `DELETE ...?id=` cancels the agent's own unpicked command. The worker
+sends its own token in `X-Cesspro-Worker` on reports, and only then are `service_set`/`backup_pull` handed out, so a
+router's own check-in never gets them (the check-in script also fails any kind it doesn't know). `www-ssl` carries
+the worker's connection, so it can only be limited to the tunnel, never switched off. The `mkc` range lives in
+worker.json (`mkc_range`), not on the website. Lord admins are emailed when an agent asks for a change that needs
+Confirm; Confirm and Refuse are on the router page. `backup_pull` is step 4b.
+
 **`backup_pull`:** the worker runs `/system backup save` with a password held only in worker.json on the
 server (`backup_password`, one per router). It downloads the file over the tunnel, deletes it from the
 router, and **encrypts it at once with `age`** to a public key (`backup_age_recipient` in worker.json). The
