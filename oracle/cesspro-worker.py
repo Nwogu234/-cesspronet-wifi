@@ -22,6 +22,7 @@ import json
 import os
 import re
 import signal
+import subprocess
 import ssl
 import sys
 import time
@@ -37,6 +38,17 @@ PROFILE = re.compile(r'^[A-Za-z0-9 _.-]{1,64}$')
 SERVICES = ('telnet', 'ftp', 'api', 'www', 'www-ssl', 'api-ssl', 'winbox', 'ssh')
 TUNNEL_RANGE = '10.77.0.0/24'
 CIDR = re.compile(r'^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}/(3[0-2]|[12]?\d)$')
+# Weekly backups (design 4b): the router pushes its encrypted .backup into its own drop box over SFTP; we encrypt it
+# again with age at once, delete the plain file and keep the last 8. The website only gets name, size and checksum.
+SLUG = re.compile(r'^[a-z0-9-]{1,40}$')
+AGE_RECIPIENT = re.compile(r'^age1[0-9a-z]{58}$')
+DROP = '/var/lib/cesspro/drop'
+BACKUPS = '/var/lib/cesspro/backups'
+STATE = '/var/lib/cesspro/state/backups.json'
+BACKUP_EVERY = 7 * 86400
+BACKUP_RETRY = 6 * 3600
+BACKUP_MAX_BYTES = 50 * 1024 * 1024
+KEEP_BACKUPS = 8
 UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 
 running = True
@@ -69,19 +81,24 @@ def load_config():
         if not re.match(r'^[0-9a-f]{64}$', r['cert_sha256'].replace(':', '').lower()):
             sys.exit(f"cert_sha256 for {r['name']} looks wrong")
         routers.append(Router(r))
-    return site, cfg['worker_token'], routers
+    age_to = cfg.get('backup_age_recipient')
+    if any(r.slug for r in routers) and not AGE_RECIPIENT.match(str(age_to or '')):
+        sys.exit('backup_age_recipient (age1...) is needed when any router has a slug')
+    return site, cfg['worker_token'], routers, age_to
 
 
 # ------------------------------------------------------------------ website
 
 WORKER_TOKEN = ''  # set in main(); sent with router reports so the site may hand over worker-only commands
+AGE_TO = None      # age public key the backups are encrypted to; the private key is kept offline
 
 
-def site_call(site, token, method, path, body=None):
+def site_call(site, token, method, path, body=None, extra=None):
     data = None if body is None else json.dumps(body).encode()
     headers = {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'User-Agent': 'cesspro-worker/1'}
     if path == '/api/router/report' and WORKER_TOKEN:
         headers['X-Cesspro-Worker'] = 'Bearer ' + WORKER_TOKEN
+    headers.update(extra or {})
     req = urllib.request.Request(site + path, data=data, method=method, headers=headers)
     # Default context: the site's certificate is checked against the system CA store.
     with urllib.request.urlopen(req, timeout=TIMEOUT, context=ssl.create_default_context()) as res:
@@ -116,6 +133,8 @@ class Router:
         self.user = c['api_user']
         self.password = c['api_password']
         self.token = c['router_token']
+        # Lodge short name for backups (optional; no slug = no backups for this router).
+        self.slug = c.get('slug') if SLUG.match(str(c.get('slug', ''))) else None
         # This router's MKController address range, for service_set range "mkc" (optional).
         self.mkc_range = c.get('mkc_range') if CIDR.match(str(c.get('mkc_range', ''))) else None
         self.pin = c['cert_sha256'].replace(':', '').lower()
@@ -126,8 +145,8 @@ class Router:
         self.ctx = ctx
         self.auth = 'Basic ' + base64.b64encode(f'{self.user}:{self.password}'.encode()).decode()
 
-    def rest(self, method, path, body=None):
-        conn = http.client.HTTPSConnection(self.address, self.port, timeout=TIMEOUT, context=self.ctx)
+    def rest(self, method, path, body=None, timeout=TIMEOUT):
+        conn = http.client.HTTPSConnection(self.address, self.port, timeout=timeout, context=self.ctx)
         try:
             conn.connect()
             der = conn.sock.getpeercert(binary_form=True)
@@ -244,6 +263,105 @@ class Router:
 
 # ------------------------------------------------------------------ loop
 
+def load_state():
+    try:
+        with open(STATE, encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(st):
+    tmp = STATE + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(st, f)
+    os.replace(tmp, STATE)
+
+
+def clear_incoming(inbox):
+    for f in os.listdir(inbox):
+        try:
+            os.remove(os.path.join(inbox, f))
+        except OSError:
+            pass
+
+
+def backup_once(site, router):
+    """One backup: start the router's cesspro-backup script, take its file out of the drop box, encrypt, keep 8, report."""
+    if not router.slug or not AGE_TO:
+        raise RuntimeError('backups are not set up for this router on the server')
+    inbox = os.path.join(DROP, router.slug, 'incoming')
+    keep = os.path.join(BACKUPS, router.slug)
+    name_re = re.compile(r'^cp-' + re.escape(router.slug) + r'-\d{4}-\d{2}-\d{2}-\d{4}\.backup$')
+    report = lambda body: site_call(site, WORKER_TOKEN, 'POST', '/api/worker/backup', body, {'X-Cesspro-Router': 'Bearer ' + router.token})
+    try:
+        clear_incoming(inbox)  # nothing from an earlier try may ride along
+        found = router.find('/system/script', name='cesspro-backup')
+        if not found:
+            raise RuntimeError('the cesspro-backup script is not on this router')
+        router.rest('POST', '/system/script/run', {'.id': found[0]['.id']}, timeout=180)
+        files, size = [], -1
+        for _ in range(60):  # up to 2 minutes for the upload to land and stop growing
+            files = os.listdir(inbox)
+            if len(files) == 1 and name_re.match(files[0]):
+                now = os.path.getsize(os.path.join(inbox, files[0]))
+                if now == size and now > 0:
+                    break
+                size = now
+            time.sleep(2)
+        else:
+            raise RuntimeError('no backup file arrived from the router')
+        if len(files) != 1 or not name_re.match(files[0]):
+            raise RuntimeError('unexpected file in the drop box')
+        plain = os.path.join(inbox, files[0])
+        if os.path.getsize(plain) > BACKUP_MAX_BYTES:
+            raise RuntimeError('backup file too big')
+        out = os.path.join(keep, files[0] + '.age')
+        subprocess.run(['/usr/bin/age', '-r', AGE_TO, '-o', out + '.tmp', plain], check=True, timeout=120,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        os.replace(out + '.tmp', out)
+        os.chmod(out, 0o600)
+    except Exception as e:
+        clear_incoming(inbox)
+        msg = str(e)[:200]
+        try:
+            report({'ok': False, 'error': msg})
+        except Exception:
+            pass
+        raise RuntimeError(msg) from None
+    clear_incoming(inbox)  # the plain file is gone as soon as the encrypted copy exists
+    olds = sorted(f for f in os.listdir(keep) if f.endswith('.age'))
+    for f in olds[:-KEEP_BACKUPS]:
+        os.remove(os.path.join(keep, f))
+    with open(out, 'rb') as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    report({'ok': True, 'name': os.path.basename(out), 'bytes': os.path.getsize(out), 'sha256': digest})
+    return 'backup saved'
+
+
+def weekly_backups(site, routers):
+    st = load_state()
+    changed = False
+    for r in routers:
+        if not r.slug:
+            continue
+        s = st.get(r.slug, {})
+        last_ok, last_try = s.get('ok', 0), s.get('try', 0)
+        if time.time() - last_ok < BACKUP_EVERY or time.time() - last_try < BACKUP_RETRY:
+            continue
+        s['try'] = time.time()
+        try:
+            backup_once(site, r)
+            s['ok'] = time.time()
+            log(f'{r.name}: weekly backup saved')
+        except Exception as e:
+            log(f'{r.name}: weekly backup failed: {str(e)[:120]}')
+        st[r.slug] = s
+        changed = True
+    if changed:
+        save_state(st)
+
+
 def serve(site, router, done):
     """Report one router, run what comes back, report again if anything ran."""
     reply = site_call(site, router.token, 'POST', '/api/router/report', router.report())
@@ -256,8 +374,12 @@ def serve(site, router, done):
             ok, msg = True, 'already run'
         else:
             try:
-                router.run(str(c.get('kind')), c.get('payload') or {})
-                ok, msg = True, 'done'
+                if str(c.get('kind')) == 'backup_pull':
+                    msg = backup_once(site, router)
+                else:
+                    router.run(str(c.get('kind')), c.get('payload') or {})
+                    msg = 'done'
+                ok = True
             except Exception as e:  # the reason goes back to the panel; never a secret in it
                 ok, msg = False, str(e)[:200]
             done[cid] = time.time()
@@ -272,7 +394,8 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     global WORKER_TOKEN
-    site, wtoken, routers = load_config()
+    global AGE_TO
+    site, wtoken, routers, AGE_TO = load_config()
     WORKER_TOKEN = wtoken
     log(f'cesspro-worker started for {len(routers)} router(s)')
     done = {}  # command ids already run, so a command offered twice never runs twice
@@ -292,6 +415,11 @@ def main():
                     log(f'{r.name}: {type(e).__name__}: {str(e)[:120]}')
             if due:
                 last_full = time.time()
+        if AGE_TO:
+            try:
+                weekly_backups(site, routers)
+            except Exception as e:
+                log(f'backups: {type(e).__name__}: {str(e)[:120]}')
         for k in [k for k, t in done.items() if time.time() - t > 86400]:
             del done[k]
         for _ in range(POLL_SECONDS):
