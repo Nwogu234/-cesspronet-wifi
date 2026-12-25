@@ -8,8 +8,6 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WG_PORT=51820
 NET=10.77.0.0/24          # tunnel network: server .1, lodge routers .11-.19, admins (Paschal, Muse) .101-.119
-ROUTERS=10.77.0.0/27      # .0-.31
-ADMINS=10.77.0.96/27      # .96-.127
 
 echo "== packages and security updates"
 export DEBIAN_FRONTEND=noninteractive
@@ -47,8 +45,6 @@ echo "== firewall: add WireGuard, let admins reach routers through the tunnel, n
 # Oracle's image already rejects everything else on INPUT and FORWARD; these rules go in front of that.
 iptables -C INPUT -p udp --dport ${WG_PORT} -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -p udp --dport ${WG_PORT} -j ACCEPT
 iptables -C FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-iptables -C FORWARD -i wg0 -o wg0 -s ${ADMINS} -d ${ROUTERS} -p tcp -m multiport --dports 8443,8291 -j ACCEPT 2>/dev/null \
-  || iptables -I FORWARD 2 -i wg0 -o wg0 -s ${ADMINS} -d ${ROUTERS} -p tcp -m multiport --dports 8443,8291 -j ACCEPT
 netfilter-persistent save
 
 echo "== worker"
