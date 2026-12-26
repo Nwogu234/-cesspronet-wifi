@@ -13,5 +13,5 @@
 /ip address remove [find where comment="cesspro tunnel"]
 /interface wireguard peers remove [find where comment="cesspro oracle"]
 /interface wireguard remove [find where name="wg-cesspro"]
-:put ("cesspro items left (all must be 0): wg " . [:len [/interface wireguard find where name="wg-cesspro"]] . ", rules " . [:len [/ip firewall filter find where comment~"^cesspro"]] . ", certs " . [:len [/certificate find where name~"^cesspro-"]] . ", user " . [:len [/user find where name="cesspro-api"]])
+:put ("cesspro items left (all must be 0): wg " . [:len [/interface wireguard find where name="wg-cesspro"]] . ", addr " . [:len [/ip address find where comment="cesspro tunnel"]] . ", rules " . [:len [/ip firewall filter find where (comment="cesspro worker API" || comment="cesspro tunnel: nothing else" || comment="cesspro tunnel: no forwarding")]] . ", certs " . [:len [/certificate find where name~"^cesspro-"]] . ", user " . [:len [/user find where name="cesspro-api"]])
 }
