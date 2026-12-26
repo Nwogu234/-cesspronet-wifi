@@ -9,5 +9,5 @@ export function AutoRefresh({ seconds }: { seconds: number }) {
     const t = setInterval(() => { if (document.visibilityState === 'visible') router.refresh(); }, seconds * 1000);
     return () => clearInterval(t);
   }, [router, seconds]);
-  return <p className="muted">Updates every {seconds} seconds while this page is open.</p>;
+  return null;
 }

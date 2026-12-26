@@ -1,0 +1,48 @@
+import Link from 'next/link';
+import { q } from '@/lib/db';
+import { ago } from '@/lib/format';
+
+type Row = { lodge_id: string; lodge: string; active: boolean; last_seen_at: Date | null; online: boolean | null; active_sessions: number | null;
+  users: number; routeros_version: string | null; board: string | null; has_token: boolean; queued: number; failed: number };
+
+/** One tile per lodge router: is it online, how many people are on it now. Click to open that router. */
+export async function LodgeTiles({ detail = false }: { detail?: boolean }) {
+  const rows = await q<Row>(
+    `select l.id lodge_id, l.name lodge, l.active, r.last_seen_at, r.last_seen_at > now() - interval '5 minutes' online, r.active_sessions,
+            (select count(*)::int from router_users u where u.router_id = r.id) users, r.routeros_version, r.board,
+            r.agent_token_hash is not null has_token,
+            (select count(*)::int from router_commands c where c.router_id = r.id and c.status in ('queued', 'sent')) queued,
+            (select count(*)::int from router_commands c where c.router_id = r.id and c.status = 'failed' and c.done_at > now() - interval '1 day') failed
+       from lodges l left join routers r on r.lodge_id = l.id
+      where l.active or r.id is not null
+      order by (r.agent_token_hash is not null) desc, l.active desc, l.name`).catch(() => [] as Row[]);
+  return (
+    <div className="lodge-tiles">
+      {rows.map((r) => {
+        const state = !r.has_token ? '' : r.online ? 'ok' : 'bad';
+        return (
+          <Link key={r.lodge_id} href={`/admin/routers/${r.lodge_id}`} className="lodge-tile">
+            <div className="lodge-tile-top">
+              <span className={`state-dot ${state}`} />{r.lodge}
+              {!r.has_token ? <span className="tag">Not connected</span> : r.online ? <span className="tag ok">Online</span> : <span className="tag bad">Offline</span>}
+            </div>
+            {r.has_token && r.online
+              ? <div className="lodge-tile-big">{r.active_sessions ?? 0}<small>online now</small></div>
+              : <div className="lodge-tile-big" style={{ color: 'var(--muted)', fontSize: '1rem', padding: '7px 0 4px' }}>{!r.has_token ? 'Not on panel yet' : 'Not reporting'}</div>}
+            <div className="muted">
+              {r.has_token ? `Last report ${ago(r.last_seen_at)}` : 'MKController only'}
+              {r.failed ? <> · <span style={{ color: 'var(--bad)' }}>{r.failed} failed today</span></> : null}
+            </div>
+            {detail && r.has_token && (
+              <div className="muted">
+                {r.users || 0} codes on router{r.queued ? ` · ${r.queued} waiting` : ''}
+                {r.routeros_version ? ` · ${[r.board, `v${r.routeros_version}`].filter(Boolean).join(' ')}` : ''}
+                {!r.active ? ' · lodge off' : ''}
+              </div>
+            )}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}

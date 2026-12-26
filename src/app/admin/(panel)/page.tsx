@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { one, q } from '@/lib/db';
 import { naira } from '@/lib/format';
 import { modeSql, testMode } from '@/lib/mode';
+import { LodgeTiles } from './lodge-tiles';
 
 const n = (v: unknown) => Number(v ?? 0);
 
@@ -37,24 +38,40 @@ export default async function Dashboard() {
     n(leads?.n) > 0 && { text: `${leads!.n} new service lead${n(leads!.n) === 1 ? '' : 's'}`, href: '/admin/leads', tag: '' },
   ].filter(Boolean) as { text: string; href: string; tag: string }[];
 
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Africa/Lagos' }).format(new Date()));
+  const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
   return (
     <>
       <div className="dash-head">
-        <div><p className="eyebrow">Dashboard</p><h1>Good to see you.</h1></div>
+        <h1>{greet}</h1>
         <div className="dash-actions">
           <Link className="btn sm" href="/admin/upload">Upload codes</Link>
           <Link className="btn alt sm" href="/admin/notices#new">New notice</Link>
         </div>
       </div>
+
+      <h2 style={{ marginTop: 8 }}>Lodges</h2>
+      <LodgeTiles />
+
       <div className="kpis">
-        <div className="card kpi"><div className="muted">Sales today</div><div className="price">{naira(n(today?.total))}</div><div className="muted">{n(today?.n)} plans sold</div></div>
-        <div className="card kpi"><div className="muted">Last 7 days</div><div className="price">{naira(n(week?.total))}</div><div className="muted">{n(week?.n)} plans sold</div></div>
+        <div className="card kpi"><div className="muted">Sales today</div><div className="price">{naira(n(today?.total))}</div><div className="muted">{n(today?.n)} plan{n(today?.n) === 1 ? '' : 's'} sold</div></div>
+        <div className="card kpi"><div className="muted">Last 7 days</div><div className="price">{naira(n(week?.total))}</div><div className="muted">{n(week?.n)} plan{n(week?.n) === 1 ? '' : 's'} sold</div></div>
         <div className="card kpi"><div className="muted">Customers</div><div className="price">{n(customers?.n)}</div><div className="muted">{n(customers?.week)} new this week</div></div>
-        <div className="card kpi"><div className="muted">Phones with alerts on</div><div className="price">{n(alerts?.n)}</div><div className="muted">{n(notices?.n)} notice{n(notices?.n) === 1 ? '' : 's'} showing</div></div>
+        <div className="card kpi"><div className="muted">Alerts on</div><div className="price">{n(alerts?.n)}</div><div className="muted">{n(notices?.n)} notice{n(notices?.n) === 1 ? '' : 's'} showing</div></div>
       </div>
+
       <div className="dash-grid">
         <div className="card">
-          <h2 style={{ marginTop: 0 }}>Sales, last 7 days</h2>
+          <h2>Needs attention</h2>
+          {attention.length === 0 && <p className="muted">All clear.</p>}
+          <ul className="attn">
+            {attention.map((a, i) => <li key={i}><Link href={a.href}><span className={`dot ${a.tag}`} />{a.text}</Link></li>)}
+          </ul>
+          {n(jobs?.n) > 0 && <p className="muted" style={{ marginBottom: 0 }}>{jobs!.n} service job{n(jobs!.n) === 1 ? '' : 's'} open. <Link href="/admin/jobs">See jobs</Link></p>}
+        </div>
+        <div className="card">
+          <h2>Sales, last 7 days</h2>
           <div className="bars">
             {days.map((d, i) => (
               <div className="bar" key={i} title={naira(n(d.total))}>
@@ -63,14 +80,6 @@ export default async function Dashboard() {
               </div>
             ))}
           </div>
-        </div>
-        <div className="card">
-          <h2 style={{ marginTop: 0 }}>Needs attention</h2>
-          {attention.length === 0 && <p className="muted">All clear.</p>}
-          <ul className="attn">
-            {attention.map((a, i) => <li key={i}><Link href={a.href}><span className={`dot ${a.tag}`} />{a.text}</Link></li>)}
-          </ul>
-          {n(jobs?.n) > 0 && <p className="muted" style={{ marginBottom: 0 }}>{jobs!.n} service job{n(jobs!.n) === 1 ? '' : 's'} open. <Link href="/admin/jobs">See jobs</Link></p>}
         </div>
       </div>
     </>
