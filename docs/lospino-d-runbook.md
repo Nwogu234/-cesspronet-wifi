@@ -76,8 +76,11 @@ changes; to throw them away use Ctrl+D or drop the session.
 ```bash
 sudo bash ~/-cesspronet-wifi/oracle/add-peer.sh lospino-d 10.77.0.12 <router public key from step 2>
 sudo wg show wg0 latest-handshakes        # a recent time means the tunnel is up
-ping -c 3 10.77.0.12
 ```
+
+Copy and paste the router key from the router's own output; never retype it (on 26 Dec two letters with the wrong
+case broke the handshake). Ping does **not** answer, by design: the router drops everything on the tunnel except
+8443 from the server. Step 4 is the path test.
 
 ## Step 4. Server: pin the router's certificate
 
@@ -86,28 +89,22 @@ openssl s_client -connect 10.77.0.12:8443 </dev/null 2>/dev/null | openssl x509 
 openssl x509 -in lospino-d.pem -noout -fingerprint -sha256
 ```
 
-It must match the certificate SHA-256 the router printed in step 2. If it doesn't, stop and tell Claude.
+It must match the certificate SHA-256 the router printed in step 2 (openssl prints capitals and colons; compare with
+`... -fingerprint -sha256 | cut -d= -f2 | tr -d : | tr A-F a-f`). If it doesn't, stop and tell Claude.
 
 ## Step 5. Server: worker.json
 
-`sudo nano /etc/cesspro/worker.json`. The token is already there. Put this in `routers` (the `...` parts are
-typed on the server only):
+Don't hand-edit the JSON. `oracle/add-router.py` adds the entry: it checks the .pem against the fingerprint the
+router printed, asks for the API password and the `cra_` router key without showing them, refuses duplicates, and
+writes the file in one step (mode 600). Check its sha256 against the reviewed commit first.
 
-```json
-{
-  "name": "Lospino D",
-  "address": "10.77.0.12",
-  "port": 8443,
-  "api_user": "cesspro-api",
-  "api_password": "... (from step 2)",
-  "router_token": "cra_... (from step 1)",
-  "cert_sha256": "... (from step 4)",
-  "cert_pem": "... (the contents of lospino-d.pem, newlines written as \\n)",
-  "slug": "lospino-d"
-}
+```bash
+sudo python3 -I ~/-cesspronet-wifi/oracle/add-router.py "Lospino D" 10.77.0.12 lospino-d.pem <cert SHA-256 from step 2>
 ```
 
-Leave `backup_age_recipient` and `mkc_range` out for now. Then:
+No `slug` is added yet: the worker refuses a slug until `backup_age_recipient` is set (Weekly backups, later).
+
+Then:
 
 ```bash
 sudo python3 -m json.tool /etc/cesspro/worker.json >/dev/null && echo json ok
