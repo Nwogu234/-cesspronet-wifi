@@ -71,6 +71,7 @@
 /user group add name=cesspro-api policy=read,write,api,rest-api comment="cesspro worker"
 :local pw [:rndstr length=32 from="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"]
 /user add name=cesspro-api group=cesspro-api address=10.77.0.1/32 password=$pw comment="cesspro worker, from the Oracle server only"
+:if ([:tostr [/user get cesspro-api address]] != "10.77.0.1/32") do={ /user remove [find where name="cesspro-api"]; /user group remove [find where name="cesspro-api"]; /ip service set www-ssl disabled=yes; :error "cesspro: API user is not limited to the Oracle server; removed it and turned www-ssl off, stopping" }
 
 :put ("Router WireGuard public key: " . [/interface wireguard get wg-cesspro public-key])
 :put ("Certificate SHA-256: " . [/certificate get cesspro-api fingerprint])
