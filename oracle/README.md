@@ -22,7 +22,7 @@ Nothing here is run without Clemence's yes, and Gilfoyle reviews every file firs
    `sudo iptables -D FORWARD -i wg0 -o wg0 -s 10.77.0.96/27 -d 10.77.0.0/27 -p tcp -m multiport --dports 8443,8291 -j ACCEPT && sudo netfilter-persistent save`
 5. **SSH through Oracle Bastion, then close port 22.** This locks access, so explain it to Clemence in plain
    words and get her yes first. Before anything, bring the server's copy of this folder up to date
-   (`git pull`), and check `head -2 lockdown.sh` says **v3**: the copy cloned on 24 Dec never added the Bastion
+   (`git pull`), and check `head -2 lockdown.sh` says **v4**: the copy cloned on 24 Dec never added the Bastion
    accept and shut new Bastion logins out on 25 Dec.
    Console: Identity & Security > Bastion > Create bastion, target VCN cesspro-vcn, target subnet cesspro-subnet,
    client CIDR allowlist = the admin's own public IP /32. Create a session of type *SSH port forwarding* to the
