@@ -54,6 +54,19 @@ UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 running = True
 
 
+
+RID = re.compile(r'^\*[0-9A-Fa-f]{1,16}$')
+
+
+def rid(v):
+    # RouterOS REST wants the item id as it is (*1A). Percent-encoding the * (%2A) gets
+    # "400 missing or invalid resource identifier". Only a real id passes, so nothing else
+    # can reach the path.
+    v = str(v)
+    if not RID.match(v):
+        raise RuntimeError('router gave an unexpected item id')
+    return v
+
 def log(msg):
     print(msg, flush=True)
 
@@ -202,14 +215,14 @@ class Router:
 
     def kick(self, name):
         for a in self.find('/ip/hotspot/active', user=name):
-            self.rest('DELETE', '/ip/hotspot/active/' + urllib.parse.quote(a['.id']))
+            self.rest('DELETE', '/ip/hotspot/active/' + rid(a['.id']))
 
     def run(self, kind, p):
         if kind == 'disable_user':
-            self.rest('PATCH', '/ip/hotspot/user/' + urllib.parse.quote(self.user_id(p.get('name'))), {'disabled': 'true'})
+            self.rest('PATCH', '/ip/hotspot/user/' + rid(self.user_id(p.get('name'))), {'disabled': 'true'})
             self.kick(p['name'])
         elif kind == 'enable_user':
-            self.rest('PATCH', '/ip/hotspot/user/' + urllib.parse.quote(self.user_id(p.get('name'))), {'disabled': 'false'})
+            self.rest('PATCH', '/ip/hotspot/user/' + rid(self.user_id(p.get('name'))), {'disabled': 'false'})
         elif kind == 'kick':
             self.user_id(p.get('name'))
             self.kick(p['name'])
@@ -220,11 +233,11 @@ class Router:
                 raise RuntimeError('time top-up needs the cesspro-extend script (Muse); nothing was changed')
             if not 0 < mb <= 100000:
                 raise RuntimeError('nothing to add')
-            u = self.rest('GET', '/ip/hotspot/user/' + urllib.parse.quote(uid))
+            u = self.rest('GET', '/ip/hotspot/user/' + rid(uid))
             lim = int(u.get('limit-bytes-total') or 0)
             if lim <= 0:
                 raise RuntimeError('this code has no data limit to top up')
-            self.rest('PATCH', '/ip/hotspot/user/' + urllib.parse.quote(uid), {'limit-bytes-total': str(lim + mb * 1048576)})
+            self.rest('PATCH', '/ip/hotspot/user/' + rid(uid), {'limit-bytes-total': str(lim + mb * 1048576)})
         elif kind == 'create_users':
             names, profile, comment = p.get('names') or [], str(p.get('profile', '')), str(p.get('comment', ''))
             if not PROFILE.match(profile) or not re.match(r'^[A-Za-z0-9:;_ .-]{0,200}$', comment):
@@ -251,7 +264,7 @@ class Router:
         found = self.find('/ip/service', name=service)
         if not found:
             raise RuntimeError('no such service on this router')
-        sid = urllib.parse.quote(found[0]['.id'])
+        sid = rid(found[0]['.id'])
         if action == 'disable':
             self.rest('PATCH', '/ip/service/' + sid, {'disabled': 'true'})
             return
@@ -277,7 +290,7 @@ class Router:
             raise RuntimeError('cesspro-key script is not policy=read with permission checks on; not touched')
         if s.get('source') == self.token:
             return 'same'
-        sid = urllib.parse.quote(s['.id'])
+        sid = rid(s['.id'])
         self.rest('PATCH', '/system/script/' + sid, {'source': self.token})
         if self.rest('GET', '/system/script/' + sid).get('source') != self.token:
             raise RuntimeError('cesspro-key read-back does not match')
