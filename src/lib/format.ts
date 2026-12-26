@@ -15,6 +15,16 @@ export function hotspotLoginUrl(lodgeUrl?: string | null): string {
   return lodgeUrl || process.env.HOTSPOT_LOGIN_URL || 'http://192.168.88.1/login';
 }
 
+/** "40 sec ago", "19 h ago", "3 days ago": quicker to read than a full date. */
+export function ago(t: Date | null): string {
+  if (!t) return 'never';
+  const s = Math.max(0, (Date.now() - new Date(t).getTime()) / 1000);
+  if (s < 90) return `${Math.round(s)} sec ago`;
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  if (s < 172800) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} days ago`;
+}
+
 export function when(d: Date | string | null): string {
   if (!d) return '';
   return new Date(d).toLocaleString('en-NG', {

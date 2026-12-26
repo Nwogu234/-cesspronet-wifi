@@ -12,8 +12,15 @@ import { newAgentToken, newCodes, TOKEN_COOKIE } from '@/lib/routers';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const NAME = /^[A-Za-z0-9]{1,64}$/;
 
-const back = (lodgeId: string, msg?: string, ok = false) =>
-  redirect(`/admin/routers/${lodgeId}${msg ? `?${ok ? 'ok' : 'e'}=${encodeURIComponent(msg)}` : ''}`);
+type Tab = 'connected' | 'codes' | 'make' | 'history' | 'settings';
+/** Back to the router page, on the tab the action came from, with a message. */
+const back = (lodgeId: string, msg?: string, ok = false, tab: Tab = 'connected') => {
+  const qs = new URLSearchParams();
+  if (tab !== 'connected') qs.set('tab', tab);
+  if (msg) qs.set(ok ? 'ok' : 'e', msg);
+  const query = qs.toString();
+  return redirect(`/admin/routers/${lodgeId}${query ? `?${query}` : ''}`);
+};
 
 /** The router row for a lodge, made on first use. */
 async function routerFor(lodgeId: string): Promise<string> {
@@ -34,7 +41,7 @@ export async function issueAgentToken(form: FormData) {
   await q('update routers set agent_token_hash = $2, token_created_at = now() where id = $1', [routerId, hash]);
   // Handed to the page in a short-lived cookie, never in the address bar.
   (await cookies()).set(TOKEN_COOKIE, token, { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: `/admin/routers/${lodgeId}`, maxAge: 120 });
-  back(lodgeId, 'New router key made. Copy it now: it is shown only once.', true);
+  back(lodgeId, 'New router key made. Copy it now: it is shown only once.', true, 'settings');
 }
 
 async function queue(lodgeId: string, kind: string, payload: object, adminId: string) {
@@ -50,9 +57,9 @@ async function queue(lodgeId: string, kind: string, payload: object, adminId: st
 export async function userAction(form: FormData) {
   const admin = await requireOwner();
   const lodgeId = str(form, 'lodge_id'), name = str(form, 'name'), kind = str(form, 'kind');
-  if (!NAME.test(name) || !['disable_user', 'enable_user', 'kick'].includes(kind)) back(lodgeId, 'That action is not allowed.');
+  if (!NAME.test(name) || !['disable_user', 'enable_user', 'kick'].includes(kind)) back(lodgeId, 'That action is not allowed.', false, kind === 'kick' ? 'connected' : 'codes');
   await queue(lodgeId, kind, { name }, admin.id);
-  back(lodgeId, 'Sent to the router. It runs at the router’s next check-in.', true);
+  back(lodgeId, 'Sent to the router. It runs at the router’s next check-in.', true, kind === 'kick' ? 'connected' : 'codes');
 }
 
 /** Adds data and/or time to one code. */
@@ -61,12 +68,12 @@ export async function topUp(form: FormData) {
   const lodgeId = str(form, 'lodge_id'), name = str(form, 'name');
   const addMb = Math.trunc(Number(str(form, 'add_mb') || 0));
   const addMinutes = Math.trunc(Number(str(form, 'add_hours') || 0) * 60);
-  if (!NAME.test(name)) back(lodgeId, 'Choose a code.');
+  if (!NAME.test(name)) back(lodgeId, 'Choose a code.', false, 'codes');
   if (!(addMb >= 0 && addMb <= 100_000 && addMinutes >= 0 && addMinutes <= 60 * 24 * 31) || (addMb === 0 && addMinutes === 0)) {
-    back(lodgeId, 'Enter up to 100,000 MB and up to 744 hours, more than zero in total.');
+    back(lodgeId, 'Enter up to 100,000 MB and up to 744 hours, more than zero in total.', false, 'codes');
   }
   await queue(lodgeId, 'top_up', { name, add_mb: addMb, add_minutes: addMinutes }, admin.id);
-  back(lodgeId, 'Top-up sent to the router.', true);
+  back(lodgeId, 'Top-up sent to the router.', true, 'codes');
 }
 
 const PROFILE = /^[A-Za-z0-9 _.-]{1,64}$/;
@@ -76,13 +83,13 @@ export async function createCodes(form: FormData) {
   const admin = await requireOwner();
   const lodgeId = str(form, 'lodge_id'), planId = str(form, 'plan_id');
   const count = Math.trunc(Number(str(form, 'count')));
-  if (!UUID.test(planId) || !(count >= 1 && count <= 200)) back(lodgeId, 'Choose a plan and a number from 1 to 200.');
+  if (!UUID.test(planId) || !(count >= 1 && count <= 200)) back(lodgeId, 'Choose a plan and a number from 1 to 200.', false, 'make');
   const plan = await one<{ lodge: string; plan: string; profile: string; minutes: number | null }>(
     `select l.name lodge, p.name plan, p.router_profile_name profile, p.duration_minutes minutes
        from plans p join lodges l on l.id = p.lodge_id where p.id = $1 and p.lodge_id = $2`, [planId, lodgeId]);
-  if (!plan) back(lodgeId, 'That plan is not at this lodge.');
+  if (!plan) back(lodgeId, 'That plan is not at this lodge.', false, 'make');
   // Staff can edit the profile name, and it goes into a router command, so only plain names pass.
-  if (!PROFILE.test(plan!.profile ?? '')) back(lodgeId, 'This plan has no valid router profile name. Fix it on the Plans page first.');
+  if (!PROFILE.test(plan!.profile ?? '')) back(lodgeId, 'This plan has no valid router profile name. Fix it on the Plans page first.', false, 'make');
   const routerId = await routerFor(lodgeId);
   const names = await newCodes(lodgeId, routerId, count);
   const hours = plan!.minutes ? Math.round(plan!.minutes / 60) : null;
@@ -92,7 +99,7 @@ export async function createCodes(form: FormData) {
     // the comment Muse's expiry script expects on every new code
     comment: `NEWPLAN:${plan!.profile}${hours ? `;HRS:${hours}` : ''}`,
   }, admin.id);
-  back(lodgeId, `${count} new codes sent to the router (batch ${batch}). They go on sale once the router confirms them.`, true);
+  back(lodgeId, `${count} new codes sent to the router (batch ${batch}). They go on sale once the router confirms them.`, true, 'make');
 }
 
 /** Withdraws a command the router has not picked up yet. */
@@ -100,29 +107,29 @@ export async function cancelCommand(form: FormData) {
   await requireOwner();
   const lodgeId = str(form, 'lodge_id'), id = str(form, 'id');
   if (UUID.test(id)) await q(`update router_commands set status = 'cancelled', done_at = now() where id = $1 and status in ('queued', 'awaiting_confirm')`, [id]);
-  back(lodgeId, 'Cancelled.', true);
+  back(lodgeId, 'Cancelled.', true, 'history');
 }
 
 /** A Lord admin lets a router change that an agent asked for go ahead. It is recorded who confirmed it. */
 export async function confirmCommand(form: FormData) {
   const admin = await requireOwner();
   const lodgeId = str(form, 'lodge_id'), id = str(form, 'id');
-  if (!UUID.test(id) || !UUID.test(lodgeId)) back(lodgeId, 'That command was not found.');
+  if (!UUID.test(id) || !UUID.test(lodgeId)) back(lodgeId, 'That command was not found.', false, 'history');
   const row = await one<{ hash: string | null }>(
     `update router_commands c set status = 'queued', confirmed_by = $2, confirmed_at = now()
        from routers r where r.id = c.router_id and r.lodge_id = $3 and c.id = $1 and c.status = 'awaiting_confirm'
      returning r.agent_token_hash hash`, [id, admin.id, lodgeId]);
-  if (!row) back(lodgeId, 'That command was not waiting for a confirm.');
+  if (!row) back(lodgeId, 'That command was not waiting for a confirm.', false, 'history');
   await flagCommands(row!.hash);
   revalidatePath(`/admin/routers/${lodgeId}`);
-  back(lodgeId, 'Confirmed. It runs at the tunnel worker’s next check.', true);
+  back(lodgeId, 'Confirmed. It runs at the tunnel worker’s next check.', true, 'history');
 }
 
 /** Asks the tunnel worker for a backup of this router now (it also makes one every week by itself). */
 export async function backupNow(form: FormData) {
   const admin = await requireOwner();
   const lodgeId = str(form, 'lodge_id');
-  if (!UUID.test(lodgeId)) back(lodgeId, 'That lodge was not found.');
+  if (!UUID.test(lodgeId)) back(lodgeId, 'That lodge was not found.', false, 'history');
   await queue(lodgeId, 'backup_pull', {}, admin.id);
-  back(lodgeId, 'Backup asked for. The server makes it at its next check, usually within a minute.', true);
+  back(lodgeId, 'Backup asked for. The server makes it at its next check, usually within a minute.', true, 'history');
 }

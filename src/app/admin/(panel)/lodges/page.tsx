@@ -16,7 +16,7 @@ export default async function Lodges({ searchParams }: { searchParams: Promise<{
        from lodges l order by l.active desc, l.name`);
   return (
     <>
-      <h1>Lodges and routers</h1>
+      <h1>Lodge settings</h1>
       <p className="muted">One lodge is one router. Each has its own plans, prices and codes.</p>
       {sp.e && <div className="note bad">{sp.e}</div>}
       {sp.saved && <div className="note ok">Saved.</div>}
