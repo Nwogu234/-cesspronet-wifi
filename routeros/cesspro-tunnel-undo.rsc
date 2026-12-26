@@ -1,10 +1,10 @@
 # Undo a part-run of cesspro-tunnel.rsc. Removes ONLY what that script adds (matched by its exact names and comments).
-# Touches no hotspot, code, user other than cesspro-api, or rule without a "cesspro" comment. www-ssl goes back to off.
+# Touches no hotspot, code, user other than cesspro-api, or rule without a "cesspro" comment. www-ssl is turned off only if it uses our cesspro-api certificate.
 # Paste from "{" to "}" as one piece, in Safe Mode; then check guest login and commit Safe Mode.
 {
 /user remove [find where name="cesspro-api"]
 /user group remove [find where name="cesspro-api"]
-/ip service set www-ssl disabled=yes certificate=none
+:if ([/ip service get www-ssl certificate] = "cesspro-api") do={ /ip service set www-ssl disabled=yes certificate=none }
 /certificate remove [find where name="cesspro-api"]
 /certificate remove [find where name="cesspro-ca"]
 /ip firewall filter remove [find where comment="cesspro worker API"]

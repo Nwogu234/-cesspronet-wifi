@@ -64,7 +64,7 @@
 :if ([:len [/certificate find where name="cesspro-api" private-key=yes]] = 0) do={ :error "cesspro: API certificate was not signed, stopping" }
 # One command, so if RouterOS refuses any part (for example the address limit), www-ssl stays as it was (off).
 /ip service set www-ssl certificate=cesspro-api address=10.77.0.0/24 port=8443 disabled=no
-:if ([/ip service get www-ssl disabled] || [:tostr [/ip service get www-ssl address]] != "10.77.0.0/24") do={ :error "cesspro: www-ssl is not limited to the tunnel, stopping before the API user" }
+:if ([/ip service get www-ssl disabled] || [:tostr [/ip service get www-ssl address]] != "10.77.0.0/24") do={ /ip service set www-ssl disabled=yes; :error "cesspro: www-ssl is not limited to the tunnel; turned it off again, stopping before the API user" }
 
 # API user: hotspot read and write through REST only. No policy, sensitive, ssh, ftp, reboot or winbox rights.
 /user group add name=cesspro-api policy=read,write,api,rest-api comment="cesspro worker"
