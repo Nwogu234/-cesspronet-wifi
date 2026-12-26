@@ -258,7 +258,30 @@ class Router:
         address = TUNNEL_RANGE if rng == 'tunnel' else self.mkc_range if rng == 'mkc' else None
         if not address:
             raise RuntimeError('no such address range for this router')
-        self.rest('PATCH', '/ip/service/' + sid, {'address': address})
+        # RouterOS 7.24+ renamed /ip service "address" to "available-from"; use whichever this router has.
+        field = 'available-from' if 'available-from' in found[0] else 'address'
+        self.rest('PATCH', '/ip/service/' + sid, {field: address})
+
+    # ---- the fail-safe check-in's key (routeros/cesspro-agent.rsc reads it from the script cesspro-key)
+    def push_key(self):
+        """Write this worker's router key into the router's cesspro-key script when it differs.
+
+        Only ever the one script named exactly cesspro-key, only when its policy is exactly "read" and it does not
+        skip permission checks, and only its source. It is never created, run or scheduled from here. The router
+        writes to flash only when the key really changed. Returns 'same', 'pushed' or 'missing'."""
+        found = self.find('/system/script', name='cesspro-key')
+        if len(found) != 1:
+            return 'missing'
+        s = found[0]
+        if s.get('name') != 'cesspro-key' or s.get('policy') != 'read' or s.get('dont-require-permissions') != 'false':
+            raise RuntimeError('cesspro-key script is not policy=read with permission checks on; not touched')
+        if s.get('source') == self.token:
+            return 'same'
+        sid = urllib.parse.quote(s['.id'])
+        self.rest('PATCH', '/system/script/' + sid, {'source': self.token})
+        if self.rest('GET', '/system/script/' + sid).get('source') != self.token:
+            raise RuntimeError('cesspro-key read-back does not match')
+        return 'pushed'
 
 
 # ------------------------------------------------------------------ loop
@@ -388,6 +411,15 @@ def serve(site, router, done):
     if ran:
         site_call(site, router.token, 'POST', '/api/router/report', router.report())
     log(f'{router.name}: reported, {ran} command(s) run')
+    # Only after the site accepted this key, so a wrong or old key is never pushed onto the router.
+    try:
+        k = router.push_key()
+        if k == 'pushed':
+            log(f'{router.name}: key pushed')
+        elif k == 'missing':
+            log(f'{router.name}: no cesspro-key script yet (install routeros/cesspro-agent.rsc)')
+    except Exception:
+        log(f'{router.name}: key push failed')
 
 
 def main():

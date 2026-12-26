@@ -5,6 +5,8 @@ to the lodge routers. Each router dials a WireGuard tunnel out to it (works behi
 on it reads and controls the routers with the RouterOS REST API over the tunnel, and talks to the website
 over outbound HTTPS only. **WireGuard (UDP 51820) is the only open port.** The routers' own check-in script
 (`routeros/cesspro-agent.rsc`) is the fail-safe: it stands down while its tunnel is up.
+The agent holds no key of its own: the worker writes each router's key into that router's `cesspro-key` script
+(policy read, never run) whenever it differs, so a new key needs only `add-router.py --set-key` and a restart here.
 
 Nothing here is run without Clemence's yes, and Gilfoyle reviews every file first.
 
