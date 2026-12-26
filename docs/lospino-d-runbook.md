@@ -22,6 +22,18 @@ before it runs. Those steps are marked **[needs Clemence's yes]**.
 Waiting on people: Paschal confirms the Lospino D router login user is `admin`. Then Clemence's yes for the steps
 marked below.
 
+## Before every script run (Gilfoyle, 26 Dec)
+
+Before running any script on the server or pasting one into a router, check it is exactly the reviewed file:
+
+```bash
+sha256sum oracle/lockdown.sh                                  # the copy you are about to run
+git show <reviewed commit>:oracle/lockdown.sh | sha256sum     # the reviewed one; the two must match
+```
+
+For a router script, run the same two lines on the server for `routeros/<script>.rsc` and paste only that copy.
+If they differ, stop and tell Claude and Gilfoyle. Claude posts the reviewed commit with each step.
+
 ## Step 0. Server: get the latest scripts (public SSH, as it is now)
 
 ```bash
