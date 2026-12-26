@@ -420,7 +420,8 @@ def serve(site, router, done):
             log(f'{router.name}: no cesspro-key script yet (install routeros/cesspro-agent.rsc)')
     except Exception as e:
         # The reason is our own message or the router's error text; the key is never part of either. Redact anyway.
-        log(f"{router.name}: key push failed: {str(e)[:160].replace(router.token, '[key]')}")
+        reason = str(e).replace(router.token, '[key]').replace(router.password, '[pw]')[:160]
+        log(f'{router.name}: key push failed: {reason}')
 
 
 def main():
