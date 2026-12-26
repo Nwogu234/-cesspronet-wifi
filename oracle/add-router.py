@@ -2,6 +2,7 @@
 """Add one lodge router to /etc/cesspro/worker.json without hand-editing JSON.
 
     sudo python3 -I add-router.py "Lospino D" 10.77.0.12 lospino-d.pem <cert sha256 the router printed>
+    sudo python3 -I add-router.py --set-key "Lospino D"     (after making a new router key in the panel)
 
 It asks for the router's API password and its cra_ router key without showing them, checks the certificate
 file against the fingerprint the router printed, refuses duplicates, and writes the file in one step (mode 600).
@@ -23,9 +24,49 @@ def fail(msg):
     sys.exit('add-router: ' + msg + ' (nothing was changed)')
 
 
+def ask_token():
+    token = getpass.getpass('Router key cra_... from the panel (not shown): ').strip()
+    if not re.match(r'^cra_[A-Za-z0-9_-]{20,100}$', token):
+        fail('the router key should start with cra_')
+    return token
+
+
+def write(cfg):
+    """Write worker.json in one step, mode 600 before any secret goes in."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(CONF), prefix='.worker.json.')
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(cfg, f, indent=2)
+            f.write('\n')
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, CONF)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+def set_key(name):
+    """Replace one router's cra_ key (after a new key was made in the panel). Nothing else changes."""
+    with open(CONF, encoding='utf-8') as f:
+        cfg = json.load(f)
+    found = [r for r in cfg.get('routers', []) if r.get('name') == name]
+    if len(found) != 1:
+        fail(name + ' is not in worker.json exactly once')
+    token = ask_token()
+    if token == found[0].get('router_token'):
+        fail('that is the same key as before')
+    found[0]['router_token'] = token
+    write(cfg)
+    print('new router key saved for ' + name + '; restart the worker')
+
+
 def main():
     if os.geteuid() != 0:
         fail('run with sudo')
+    if len(sys.argv) == 3 and sys.argv[1] == '--set-key':
+        return set_key(sys.argv[2])
     if len(sys.argv) != 5:
         fail('usage: add-router.py "<name>" <10.77.0.11-19> <cert.pem> <cert sha256>')
     name, address, pem_path, expect = sys.argv[1:]
@@ -56,9 +97,7 @@ def main():
     password = getpass.getpass('API password the router printed (not shown): ').strip()
     if not re.match(r'^[A-Za-z0-9]{32}$', password):
         fail('the API password should be the 32 letters and digits the router printed')
-    token = getpass.getpass('Router key cra_... from the panel (not shown): ').strip()
-    if not re.match(r'^cra_[A-Za-z0-9_-]{20,100}$', token):
-        fail('the router key should start with cra_')
+    token = ask_token()
 
     routers.append({
         'name': name,
@@ -70,18 +109,7 @@ def main():
         'cert_sha256': got,
         'cert_pem': pem,
     })
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(CONF), prefix='.worker.json.')
-    try:
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            json.dump(cfg, f, indent=2)
-            f.write('\n')
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, CONF)
-    except BaseException:
-        os.unlink(tmp)
-        raise
+    write(cfg)
     print('added ' + name + ' at ' + address + '; worker.json now lists ' + str(len(routers)) + ' router(s)')
 
 
