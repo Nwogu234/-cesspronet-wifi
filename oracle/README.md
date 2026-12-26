@@ -135,3 +135,7 @@ The routers' check-in (routeros/cesspro-agent.rsc) talks to the site directly, s
 the server. To rebuild: a new Always Free VM, then setup.sh, add-peer.sh for each router and add-router.py for each
 router, all from this repo, with new keys (a new server WireGuard key, a new key per router from the panel). Never
 restore copies of the old keys.
+
+A new server WireGuard key also means each router's "cesspro oracle" peer must get the new server public key. The
+panel can't do that once MKController is gone, because the panel reaches routers only through that tunnel. So it is
+a reviewed router step, done at the lodge or from the lodge LAN, one router at a time with a backup first.
