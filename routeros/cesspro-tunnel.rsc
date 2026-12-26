@@ -1,5 +1,5 @@
 # Cesspro tunnel to the free Oracle server (DRAFT for Muse; one router first, and only after Clemence's yes).
-# RouterOS 7.25 on hEX. Adds things only: one WireGuard interface, one certificate, one user group and user,
+# RouterOS 7.25 on hEX. Adds things only: one WireGuard interface, a local CA and one certificate, one user group and user,
 # and firewall rules for the tunnel (added first; the script stops if they are not in place). It edits no hotspot profile, code, script or existing rule.
 #
 # Before running (Gilfoyle's checklist):
@@ -20,6 +20,9 @@
 :local server "ORACLE_PUBLIC_IP"
 :local serverKey "ORACLE_WG_PUBLIC_KEY"
 :local me "10.77.0.12"
+
+# Stop at once if an earlier run left anything behind (undo it first with cesspro-tunnel-undo.rsc).
+:if ([:len [/interface wireguard find where name="wg-cesspro"]] > 0 || [:len [/certificate find where name~"^cesspro-"]] > 0 || [:len [/user find where name="cesspro-api"]] > 0) do={ :error "cesspro: an earlier run is still here; run cesspro-tunnel-undo.rsc first" }
 
 /interface wireguard add name=wg-cesspro listen-port=13231 comment="cesspro tunnel"
 /interface wireguard peers add interface=wg-cesspro public-key=$serverKey endpoint-address=$server endpoint-port=51820 \
@@ -47,11 +50,21 @@
 :if ([:len [/ip firewall filter find where comment="cesspro tunnel: nothing else"]] != 1) do={ :error "cesspro: input drop rule missing, stopping" }
 :if ([:len [/ip firewall filter find where comment="cesspro tunnel: no forwarding"]] != 2) do={ :error "cesspro: forward drop rules missing, stopping" }
 
-# Self-signed certificate for the API; the worker pins its fingerprint.
+# Certificate for the API; the worker pins its fingerprint. RouterOS 7 signs a server certificate only with a CA, so
+# make a small local CA on this router first (it signs this one certificate and nothing else), then the API certificate.
+/certificate add name=cesspro-ca common-name=("cesspro-ca-" . $me) key-usage=key-cert-sign,crl-sign days-valid=3650
+/certificate sign cesspro-ca
+:local n 0
+:while ([:len [/certificate find where name="cesspro-ca" private-key=yes]] = 0 && $n < 30) do={ :delay 1s; :set n ($n + 1) }
+:if ([:len [/certificate find where name="cesspro-ca" private-key=yes]] = 0) do={ :error "cesspro: local CA was not signed, stopping" }
 /certificate add name=cesspro-api common-name=$me subject-alt-name=("IP:" . $me) key-usage=digital-signature,key-encipherment,tls-server days-valid=3650
-/certificate sign cesspro-api
-:delay 5s
+/certificate sign cesspro-api ca=cesspro-ca
+:set n 0
+:while ([:len [/certificate find where name="cesspro-api" private-key=yes]] = 0 && $n < 30) do={ :delay 1s; :set n ($n + 1) }
+:if ([:len [/certificate find where name="cesspro-api" private-key=yes]] = 0) do={ :error "cesspro: API certificate was not signed, stopping" }
+# One command, so if RouterOS refuses any part (for example the address limit), www-ssl stays as it was (off).
 /ip service set www-ssl certificate=cesspro-api address=10.77.0.0/24 port=8443 disabled=no
+:if ([/ip service get www-ssl disabled] || [:tostr [/ip service get www-ssl address]] != "10.77.0.0/24") do={ :error "cesspro: www-ssl is not limited to the tunnel, stopping before the API user" }
 
 # API user: hotspot read and write through REST only. No policy, sensitive, ssh, ftp, reboot or winbox rights.
 /user group add name=cesspro-api policy=read,write,api,rest-api comment="cesspro worker"

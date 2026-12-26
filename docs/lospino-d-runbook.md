@@ -61,6 +61,10 @@ is taken away. Guest WiFi and MKController are not touched.
    is for step 4. The **API password** is typed into worker.json in step 5 over SSH, then clear the screen.
 4. Check a guest can still log in to the hotspot. Safe Mode off.
 
+If the paste stops part-way, keep Safe Mode on, paste `routeros/cesspro-tunnel-undo.rsc` (it removes only what
+the tunnel script adds), check it prints all zeros and that a guest can log in, commit Safe Mode, and tell Claude.
+The tunnel script refuses to start while anything from an earlier run is still there.
+
 ## Step 3. Server: let the router in
 
 ```bash
