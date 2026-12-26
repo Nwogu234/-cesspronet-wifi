@@ -115,8 +115,32 @@ The panel's Lospino D page should show "last report" within a minute.
 
 ## Step 6. Router: the fail-safe check-in (Muse)
 
-Open `routeros/cesspro-agent.rsc`, type the router key from step 1 in place of `PASTE_ROUTER_KEY_HERE`, and
-`/import` it. It stays quiet while the tunnel is up and takes over if the tunnel drops.
+Nothing is typed into the file: `routeros/cesspro-agent.rsc` holds no key. Check its sha256 against the reviewed
+commit, then in one SAFE session (backup first):
+
+```
+/system script print count-only
+/system scheduler print count-only
+/system script print terse proplist=name where name~"^cesspro-"
+```
+
+Upload the file unchanged, `/import cesspro-agent.rsc`, test a guest login, then Ctrl+X. Delete the file from the
+router's Files (`/file print count-only where name~"agent"` = 0). After it:
+
+- scripts gain cesspro-poll, cesspro-report and cesspro-key (an empty cesspro-key is filled by the worker); schedulers
+  gain cesspro-poll and cesspro-report. Every other script and scheduler, cesspro-expiry included, is unchanged.
+- Within one report cycle the worker log says `<router>: key pushed`. From then on the key exists only in
+  cesspro-key on the router and in worker.json on the server.
+- cesspro-poll stands down while the tunnel is up.
+
+## Changing a router key (Clemence: one click and one paste)
+
+1. Admin > Router panel > the lodge > New key. The old key stops at once; until step 2 the worker log shows 401s for
+   that router. That is expected.
+2. On the server: `sudo python3 -I ~/-cesspronet-wifi/oracle/add-router.py --set-key "<lodge name>"`, paste the key at
+   the prompt (nothing shows), then `sudo systemctl restart cesspro-worker`.
+3. The log shows `reported`, then `key pushed`. Nothing is done on the router. Never screenshot the key or send it in
+   any chat.
 
 ## Step 7. Tell Gilfoyle
 
