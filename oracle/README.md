@@ -112,3 +112,26 @@ that router's backup password.
 - Sign in to Oracle about once a month, or a free account can be closed after 30 idle days.
 - Backups: the worker will pull a weekly export (next step, not in this version).
 - Time top-ups over the worker still need Muse's `cesspro-extend` script; data top-ups work.
+
+## Keep the free VM from looking idle
+
+Oracle may reclaim an Always Free VM when, over 7 days, its CPU (95th percentile) and network both stay under 20%
+([Always Free Resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm)). The worker alone is
+far below that. `cesspro-keepbusy.service` burns a capped 35% of the CPU at the lowest priority (idle scheduling,
+nice 19, weight 1), so the worker always comes first. It runs `sha256sum /dev/zero` as a throwaway user with no
+network and no write access. Check its sha256 against the reviewed commit, then:
+
+```bash
+sudo install -m 644 oracle/cesspro-keepbusy.service /etc/systemd/system/cesspro-keepbusy.service
+sudo systemctl daemon-reload && sudo systemctl enable --now cesspro-keepbusy
+systemctl is-active cesspro-keepbusy cesspro-worker
+```
+
+Undo: `sudo systemctl disable --now cesspro-keepbusy && sudo rm /etc/systemd/system/cesspro-keepbusy.service`.
+
+## If the VM is ever lost
+
+The routers' check-in (routeros/cesspro-agent.rsc) talks to the site directly, so the panel keeps working without
+the server. To rebuild: a new Always Free VM, then setup.sh, add-peer.sh for each router and add-router.py for each
+router, all from this repo, with new keys (a new server WireGuard key, a new key per router from the panel). Never
+restore copies of the old keys.

@@ -1,0 +1,37 @@
+# Keeps the free Oracle VM from looking idle. Oracle may reclaim an Always Free instance when, over 7 days,
+# its CPU (95th percentile) and network both stay under 20% (docs.oracle.com, FreeTier/resourceref.htm).
+# This burns a capped slice of CPU at the lowest priority, so the worker always comes first. It uses only a
+# built-in tool, has no network, writes nothing and runs as a throwaway user.
+[Unit]
+Description=Cesspro keep-busy (stops Oracle reclaiming the free VM as idle)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/sha256sum /dev/zero
+Restart=always
+RestartSec=30
+DynamicUser=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+SystemCallArchitectures=native
+MemoryMax=16M
+TasksMax=2
+Nice=19
+CPUSchedulingPolicy=idle
+CPUWeight=1
+CPUQuota=35%
+
+[Install]
+WantedBy=multi-user.target
