@@ -1,0 +1,25 @@
+:local cpSite "https://cesspronet-wifi.vercel.app"
+:global cpReportSoon
+:local go true
+:local wgp [/interface wireguard peers find where interface="wg-cesspro"]
+:if ([:len $wgp] > 0) do={
+  :local hs [/interface wireguard peers get ($wgp->0) last-handshake]
+  :if ([:len $hs] > 0) do={ :if ([:totime $hs] < 3m) do={ :set go false } }
+}
+:local cpKey ""
+:if ($go) do={
+  :do { :set cpKey [/system script get [find name="cesspro-key"] source] } on-error={ :set go false }
+}
+:if ($go) do={ :if (!($cpKey ~ "^cra_[A-Za-z0-9_-]{20,100}\$")) do={ :set go false } }
+:local flag "-"
+:if ($go) do={
+  :do {
+    :set flag ([/tool fetch url=($cpSite . "/api/router/poll") http-header-field=("Authorization: Bearer " . $cpKey) check-certificate=yes-without-crl output=user as-value]->"data")
+  } on-error={ :set go false }
+}
+:if ($go) do={
+  :if ($flag = "c" || $flag = "r" || $cpReportSoon = true) do={
+    :set cpReportSoon false
+    /system script run cesspro-report
+  }
+}
