@@ -63,13 +63,15 @@
 :while ([:len [/certificate find where name="cesspro-api" private-key=yes]] = 0 && $n < 30) do={ :delay 1s; :set n ($n + 1) }
 :if ([:len [/certificate find where name="cesspro-api" private-key=yes]] = 0) do={ :error "cesspro: API certificate was not signed, stopping" }
 # One command, so if RouterOS refuses any part (for example the address limit), www-ssl stays as it was (off).
-/ip service set www-ssl certificate=cesspro-api address=10.77.0.0/24 port=8443 disabled=no
-:if ([/ip service get www-ssl disabled] || [:tostr [/ip service get www-ssl address]] != "10.77.0.0/24") do={ /ip service set www-ssl disabled=yes; :error "cesspro: www-ssl is not limited to the tunnel; turned it off again, stopping before the API user" }
+# RouterOS 7.24+ calls the address limit "available-from" (the old name "address" is deprecated and no longer reads back).
+/ip service set www-ssl certificate=cesspro-api available-from=10.77.0.0/24 port=8443 disabled=no
+:if ([/ip service get www-ssl disabled] || [:tostr [/ip service get www-ssl available-from]] != "10.77.0.0/24") do={ /ip service set www-ssl disabled=yes; :error "cesspro: www-ssl is not limited to the tunnel; turned it off again, stopping before the API user" }
 
 # API user: hotspot read and write through REST only. No policy, sensitive, ssh, ftp, reboot or winbox rights.
 /user group add name=cesspro-api policy=read,write,api,rest-api comment="cesspro worker"
 :local pw [:rndstr length=32 from="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"]
 /user add name=cesspro-api group=cesspro-api address=10.77.0.1/32 password=$pw comment="cesspro worker, from the Oracle server only"
+:if ([:tostr [/user get cesspro-api address]] != "10.77.0.1/32") do={ /user remove [find where name="cesspro-api"]; /user group remove [find where name="cesspro-api"]; /ip service set www-ssl disabled=yes; :error "cesspro: API user is not limited to the Oracle server; removed it and turned www-ssl off, stopping" }
 
 :put ("Router WireGuard public key: " . [/interface wireguard get wg-cesspro public-key])
 :put ("Certificate SHA-256: " . [/certificate get cesspro-api fingerprint])
