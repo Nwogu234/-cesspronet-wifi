@@ -52,7 +52,10 @@ In plain words: this gives Lospino D a private line to our server. It also makes
 page answer only on that private line. That page is switched off today and nobody uses it, so nothing anyone uses
 is taken away. Guest WiFi and MKController are not touched.
 
-1. Safe Mode on. Backup and export, download both, then delete them from the router.
+1. **One router session only**, for every router step: WebFig or terminal, never both, never a second tab. Safe
+   Mode on in that session, and prove it holds: the terminal prompt shows `<SAFE>`, and a harmless test change
+   (a comment on a test item) reverts. On 26 Dec a paste in a second WebFig session committed as it ran.
+   Backup and export, download both, then delete them from the router.
 2. Open `routeros/cesspro-tunnel.rsc`. Fill in three values, then paste from `{` to `}` as one piece:
    - `server`: the Oracle server's public IP (type it; never post it)
    - `serverKey`: the key from step 0
