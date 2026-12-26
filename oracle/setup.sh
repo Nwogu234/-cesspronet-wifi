@@ -52,6 +52,10 @@ id cesspro-worker >/dev/null 2>&1 || useradd --system --no-create-home --shell /
 install -d -m 755 /opt/cesspro
 install -m 755 "$HERE/cesspro-worker.py" /opt/cesspro/cesspro-worker.py
 install -d -m 700 /etc/cesspro
+# The unit lists these as ReadWritePaths, so they must exist before the worker can start (backup-setup.sh
+# adds the per-lodge folders later, with the same owners and modes).
+install -d -o root -g root -m 755 /var/lib/cesspro /var/lib/cesspro/drop
+install -d -o cesspro-worker -g cesspro-worker -m 700 /var/lib/cesspro/backups /var/lib/cesspro/state
 install -m 644 "$HERE/cesspro-worker.service" /etc/systemd/system/cesspro-worker.service
 systemctl daemon-reload
 systemctl enable cesspro-worker   # starts once /etc/cesspro/worker.json exists (see README)
