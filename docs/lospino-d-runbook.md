@@ -16,7 +16,7 @@ before it runs. Those steps are marked **[needs Clemence's yes]**.
 | Router check-in fail-safe `routeros/cesspro-agent.rsc` | Built, on main |
 | Weekly encrypted backups (`backup-setup.sh`, `cesspro-backup.rsc`) | Built, on main |
 | Muse's own admin account and API, two-step login | Built, on main, **not live** (needs Clemence's yes) |
-| lockdown.sh v3 (refuses to lock you out; has `--undo`) | Built 26 Dec, in review |
+| lockdown.sh v4 (refuses to lock you out; has `--undo`) | Built 26 Dec, in review |
 | Activity page, referrals tracker, Earn page, points | Not started |
 
 Waiting on people: Paschal confirms the Lospino D router login user is `admin`. Then Clemence's yes for the steps
@@ -37,7 +37,7 @@ If they differ, stop and tell Claude and Gilfoyle. Claude posts the reviewed com
 ## Step 0. Server: get the latest scripts (public SSH, as it is now)
 
 ```bash
-cd ~/-cesspronet-wifi && git pull origin main && head -2 oracle/lockdown.sh   # must say v3
+cd ~/-cesspronet-wifi && git pull origin main && head -2 oracle/lockdown.sh   # must say v4
 sudo bash oracle/setup.sh                 # safe to re-run: keeps the WireGuard key, installs the newest worker
 sudo wg show wg0 public-key               # the server's PUBLIC key, needed in step 2 (fine to share)
 ```
@@ -118,7 +118,7 @@ no keys, passwords or IPs.
 
 ## Later, in this order
 
-1. **Close public SSH again with lockdown.sh v3 [needs Clemence's yes].** In plain words: after this the server
+1. **Close public SSH again with lockdown.sh v4 [needs Clemence's yes].** In plain words: after this the server
    can only be reached through Oracle's Bastion from Clemence's own internet connection. The new script checks that
    the Bastion route works before it closes anything, and `--undo` puts it back. See oracle/README.md step 5.
 2. **Weekly backups**, only after step 1: oracle/README.md "Weekly backups". `backup-setup.sh` also limits the

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lockdown.sh v3 (26 Dec 2026). Close public SSH. After this, SSH reaches the server only through Oracle's
+# lockdown.sh v4 (26 Dec 2026). Close public SSH. After this, SSH reaches the server only through Oracle's
 # free Bastion service.
 #   sudo bash lockdown.sh <subnet CIDR the Bastion targets, e.g. 10.0.0.0/24>
 #   sudo bash lockdown.sh --undo          (puts public SSH back, the way setup left it)
@@ -41,10 +41,13 @@ netfilter-persistent save
 grep -q -- "-s $CIDR -p tcp -m tcp --dport 22 -j ACCEPT" /etc/iptables/rules.v4 \
   || { echo "STOPPED: the accept for $CIDR is not in the saved rules; public SSH left open"; exit 1; }
 
-# 3. Only now remove the public SSH accept.
-while iptables -C INPUT "${PUBLIC[@]}" 2>/dev/null; do
-  iptables -D INPUT "${PUBLIC[@]}"
+# 3. Only now remove the public SSH accept, in both forms (setup's, and the plain one a manual restore writes).
+PLAIN=(-p tcp -m tcp --dport 22 -j ACCEPT)
+for R in PUBLIC PLAIN; do
+  declare -n RULE="$R"
+  while iptables -C INPUT "${RULE[@]}" 2>/dev/null; do iptables -D INPUT "${RULE[@]}"; done
 done
+iptables -S INPUT | grep -- "--dport 22" | grep -v -- "-s $CIDR" && { echo "WARNING: another port-22 accept is still there (above); public SSH may still be open"; }
 netfilter-persistent save
 echo "SSH now only from $CIDR (the Bastion). WireGuard UDP 51820 is the only public port."
 echo "Before closing this window: open a SECOND, new Bastion session and log in. If that fails, run: sudo bash lockdown.sh --undo"
