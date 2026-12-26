@@ -130,7 +130,7 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
         <>
           <form className="toolbar" method="get">
             <input type="hidden" name="tab" value="codes" />
-            <input name="q" defaultValue={search} placeholder="Find a code" aria-label="Find a code" /> <button className="sm">Find</button>
+            <input name="q" defaultValue={search} placeholder="Find a code, e.g. CP00012…" aria-label="Find a code" autoComplete="off" spellCheck={false} /> <button className="sm">Find</button>
             {search && <Link href={link('codes')} className="muted">Clear</Link>}
           </form>
           <div className="scroll"><table>
@@ -222,7 +222,7 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
           {r?.has_token ? (
             <details>
               <summary className="btn alt">Replace router key</summary>
-              <div className="note warn">This router stops reporting at once and stays cut off until the new key is pasted on the router and the server. Only do this when you are ready to do both.</div>
+              <div className="note warn">This router stops reporting at once and stays cut off until the new key is pasted on the server (add-router.py --set-key). The server then passes it to the router. Only do this when you are ready to do that straight away.</div>
               <form action={issueAgentToken}><input type="hidden" name="lodge_id" value={lodgeId} /><button className="danger">Yes, replace the key now</button></form>
             </details>
           ) : (

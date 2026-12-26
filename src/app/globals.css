@@ -358,3 +358,14 @@ main:has(.install-float) { padding-bottom:110px; }
   .admin-main .grid .price { font-size:1.3rem; }
 }
 summary.btn { list-style:none; cursor:pointer; display:inline-block; } summary.btn::-webkit-details-marker { display:none; }
+/* Admin polish from Vercel's Web Interface Guidelines: focus rings, touch, numbers that line up */
+.admin-shell { touch-action:manipulation; -webkit-tap-highlight-color:rgba(0,113,227,.12); }
+.admin-shell a:focus-visible, .admin-shell button:focus-visible, .admin-shell summary:focus-visible { outline:2px solid var(--blue-hi); outline-offset:2px; border-radius:10px; }
+.admin-side a:focus-visible, .admin-side button:focus-visible { outline-color:#8fb4ff; }
+.admin-main:focus { outline:none; }
+.admin-side { overscroll-behavior:contain; }
+.admin-main table, .kpi .price, .lodge-tile-big, .router-facts, .page-tabs .count, .admin-badge { font-variant-numeric:tabular-nums; }
+.skip-link { position:absolute; left:12px; top:-60px; z-index:100; background:#fff; color:var(--blue); padding:10px 14px; border-radius:10px; box-shadow:0 4px 16px rgba(0,0,0,.2); }
+.skip-link:focus { top:12px; }
+@media (max-width: 860px) { .section-tabs a, .page-tabs a { min-height:44px; } }
+@media (prefers-reduced-motion:reduce) { .admin-side { transition:none; } }
