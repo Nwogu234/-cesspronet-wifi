@@ -31,6 +31,13 @@ export function AdminNav({ sections, name, role, footer }: { sections: Section[]
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
+  // Escape closes the More drawer, as people expect from any pop-out menu.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
   const here = currentSection(sections, path);
   const tab = here?.tabs.find((t) => isOn(path, t.href));
   // The four things Paschal opens most sit on the phone's bottom bar; the rest are under More.
@@ -39,6 +46,7 @@ export function AdminNav({ sections, name, role, footer }: { sections: Section[]
 
   return (
     <>
+      <a href="#admin-content" className="skip-link">Skip to content</a>
       <div className="admin-topbar">
         <Link href="/admin" className="admin-topbrand" aria-label="Dashboard home"><img src="/logo-white.png" alt="" /></Link>
         <strong>{tab && here && here.tabs.length > 1 && path === tab.href && tab.label !== here.label ? `${here.label} · ${tab.label}` : here?.label ?? 'Admin'}</strong>

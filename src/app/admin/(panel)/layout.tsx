@@ -60,7 +60,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <div className="admin-shell">
       <AdminNav sections={sections} name={admin.full_name} role={roleLabel(admin.role)} footer={footer} />
-      <section className="admin-main">
+      <section className="admin-main" id="admin-content" tabIndex={-1}>
         {test && (
           <form action={setTestMode} className="mode-bar on">
             <input type="hidden" name="on" value="0" />
