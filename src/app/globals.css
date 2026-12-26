@@ -357,3 +357,4 @@ main:has(.install-float) { padding-bottom:110px; }
   .admin-main .grid .card { padding:14px; }
   .admin-main .grid .price { font-size:1.3rem; }
 }
+summary.btn { list-style:none; cursor:pointer; display:inline-block; } summary.btn::-webkit-details-marker { display:none; }
