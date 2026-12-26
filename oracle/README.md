@@ -20,12 +20,17 @@ Nothing here is run without Clemence's yes, and Gilfoyle reviews every file firs
    website; the worker holds the router tunnels). `add-peer.sh` takes router addresses only.
    **If setup.sh was run before 25 Dec 11:30 UTC**, remove its old admin forwarding rule once:
    `sudo iptables -D FORWARD -i wg0 -o wg0 -s 10.77.0.96/27 -d 10.77.0.0/27 -p tcp -m multiport --dports 8443,8291 -j ACCEPT && sudo netfilter-persistent save`
-5. **SSH through Oracle Bastion, then close port 22.** Console: Identity & Security > Bastion > Create bastion,
-   target VCN cesspro-vcn, target subnet cesspro-subnet, client CIDR allowlist = the admin's own public IP /32.
-   Create a session of type *SSH port forwarding* to the instance's private IP, port 22, with a fresh SSH key,
-   and keep it short (30-60 min). Connect with the command the console shows, then run
-   `sudo bash lockdown.sh <cesspro-subnet CIDR>` from that session. In the security list, replace
-   "TCP 22 from 0.0.0.0/0" with "TCP 22 from <cesspro-subnet CIDR>". UDP 51820 is then the only public port.
+5. **SSH through Oracle Bastion, then close port 22.** This locks access, so explain it to Clemence in plain
+   words and get her yes first. Before anything, bring the server's copy of this folder up to date
+   (`git pull`), and check `head -2 lockdown.sh` says **v3**: the copy cloned on 24 Dec never added the Bastion
+   accept and shut new Bastion logins out on 25 Dec.
+   Console: Identity & Security > Bastion > Create bastion, target VCN cesspro-vcn, target subnet cesspro-subnet,
+   client CIDR allowlist = the admin's own public IP /32. Create a session of type *SSH port forwarding* to the
+   instance's private IP, port 22, with a fresh SSH key, and keep it short (30-60 min). Connect with the command
+   the console shows, then run `sudo bash lockdown.sh <cesspro-subnet CIDR>` from that session. It stops without
+   changing anything unless that session really comes from the subnet. **Keep that window open**, open a second,
+   new Bastion session and log in; only then, in the security list, replace "TCP 22 from 0.0.0.0/0" with
+   "TCP 22 from <cesspro-subnet CIDR>". If the second login fails: `sudo bash lockdown.sh --undo` in the first window.
 6. **One router** (Muse, after the backup, export and hotspot check in Gilfoyle's list): fill in and paste
    `routeros/cesspro-tunnel.rsc` (me = 10.77.0.12 for Lospino D, the first lodge), then
    `sudo bash add-peer.sh lospino-d 10.77.0.12 <router public key>`.
@@ -76,7 +81,8 @@ with access leaves; then update this file and `sudo systemctl restart cesspro-wo
 
 1. On a computer of Clemence's or Paschal's (not the server): `age-keygen -o cesspro-backups.key`. Keep that file
    offline, with each router's backup password. Put only the `age1...` public key in worker.json.
-2. On the server, from a Bastion session: `sudo bash backup-setup.sh <Bastion subnet CIDR> lospino-d 10.77.0.12`.
+2. On the server, only after step 5 is done and from a Bastion session (it limits the admin login to the
+   Bastion, so Clemence's yes first; it refuses to run from anywhere else): `sudo bash backup-setup.sh <Bastion subnet CIDR> lospino-d 10.77.0.12`.
    It prints the drop-box password once. Add `"slug": "lospino-d"` to that router in worker.json and restart the worker.
 3. Muse installs `routeros/cesspro-backup.rsc` on the router with that password and a new backup password.
 4. Router panel > the lodge > Backup now. The table shows the new backup within a minute or two. After that the

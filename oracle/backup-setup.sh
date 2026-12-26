@@ -13,6 +13,15 @@ BASTION="${1:-}"; SLUG="${2:-}"; IP="${3:-}"; SHA1="${4:-}"
 [[ "$SLUG" =~ ^[a-z0-9-]{1,40}$ ]] || { echo "second: a short lodge name such as lospino-d"; exit 1; }
 [[ "$IP" =~ ^10\.77\.0\.1[1-9]$ ]] || { echo "third: the router's tunnel address, 10.77.0.11 to 10.77.0.19"; exit 1; }
 [ -z "$SHA1" ] || [ "$SHA1" = "--sha1" ] || { echo "fourth (optional): --sha1"; exit 1; }
+# This limits the admin's SSH login to the Bastion subnet, so it locks access: Clemence's yes first, and it only
+# runs from a session that already comes in through the Bastion (otherwise it could shut the admin out).
+SRC="${SSH_CLIENT%% *}"
+[ -z "$SRC" ] && SRC="$(who -m 2>/dev/null | sed -n 's/.*(\([0-9.]*\)).*/\1/p')"
+python3 - "$SRC" "$BASTION" <<'PY' || { echo "STOPPED, nothing changed: this session is not from $BASTION (it is from '${SRC:-unknown}'). Connect through the Bastion first."; exit 1; }
+import ipaddress, sys
+src, net = sys.argv[1], sys.argv[2]
+sys.exit(0 if src and ipaddress.ip_address(src) in ipaddress.ip_network(net, strict=False) else 1)
+PY
 command -v age >/dev/null || apt-get -yq install age
 USER_NAME="bk-$SLUG"
 LIST=/etc/cesspro/backup-routers   # one "slug ip" per line; the sshd rules are rebuilt from it
