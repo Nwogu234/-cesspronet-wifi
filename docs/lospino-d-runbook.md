@@ -1,0 +1,114 @@
+# Lospino D: connect it to the router panel (paste-ready)
+
+Written 26 Dec 2026 for Muse and Clemence. Nothing secret is in this file: the server's public address, passwords,
+keys and certificates are typed straight where they go, never into chat or Slack.
+
+Clemence's rule: any step that locks, blocks or removes access is explained to her in plain words and gets her yes
+before it runs. Those steps are marked **[needs Clemence's yes]**.
+
+## What is built and what is not
+
+| Part | State |
+| --- | --- |
+| Router panel on the site (see routers, codes, controls) | Live since 24 Dec |
+| Oracle worker, setup.sh, add-peer.sh (routers only) | Built, on main |
+| Router tunnel script `routeros/cesspro-tunnel.rsc` | Built, on main |
+| Router check-in fail-safe `routeros/cesspro-agent.rsc` | Built, on main |
+| Weekly encrypted backups (`backup-setup.sh`, `cesspro-backup.rsc`) | Built, on main |
+| Muse's own admin account and API, two-step login | Built, on main, **not live** (needs Clemence's yes) |
+| lockdown.sh v3 (refuses to lock you out; has `--undo`) | Built 26 Dec, in review |
+| Activity page, referrals tracker, Earn page, points | Not started |
+
+Waiting on people: Paschal confirms the Lospino D router login user is `admin`. Then Clemence's yes for the steps
+marked below.
+
+## Step 0. Server: get the latest scripts (public SSH, as it is now)
+
+```bash
+cd ~/-cesspronet-wifi && git pull origin main && head -2 oracle/lockdown.sh   # must say v3
+sudo bash oracle/setup.sh                 # safe to re-run: keeps the WireGuard key, installs the newest worker
+sudo wg show wg0 public-key               # the server's PUBLIC key, needed in step 2 (fine to share)
+```
+
+## Step 1. Panel: make the router key (a Lord admin)
+
+Admin > Router panel > Lospino D > Make router key. It is shown once. Keep the page open for steps 5 and 6.
+
+## Step 2. Router: the tunnel (Muse) **[needs Clemence's yes]**
+
+In plain words: this gives Lospino D a private line to our server. It also makes the router's own HTTPS settings
+page answer only on that private line. That page is switched off today and nobody uses it, so nothing anyone uses
+is taken away. Guest WiFi and MKController are not touched.
+
+1. Safe Mode on. Backup and export, download both, then delete them from the router.
+2. Open `routeros/cesspro-tunnel.rsc`. Fill in three values, then paste from `{` to `}` as one piece:
+   - `server`: the Oracle server's public IP (type it; never post it)
+   - `serverKey`: the key from step 0
+   - `me`: `10.77.0.12` (already filled in)
+3. It prints three lines. The **router public key** goes to step 3 (fine to share). The **certificate SHA-256**
+   is for step 4. The **API password** is typed into worker.json in step 5 over SSH, then clear the screen.
+4. Check a guest can still log in to the hotspot. Safe Mode off.
+
+## Step 3. Server: let the router in
+
+```bash
+sudo bash ~/-cesspronet-wifi/oracle/add-peer.sh lospino-d 10.77.0.12 <router public key from step 2>
+sudo wg show wg0 latest-handshakes        # a recent time means the tunnel is up
+ping -c 3 10.77.0.12
+```
+
+## Step 4. Server: pin the router's certificate
+
+```bash
+openssl s_client -connect 10.77.0.12:8443 </dev/null 2>/dev/null | openssl x509 > lospino-d.pem
+openssl x509 -in lospino-d.pem -noout -fingerprint -sha256
+```
+
+It must match the certificate SHA-256 the router printed in step 2. If it doesn't, stop and tell Claude.
+
+## Step 5. Server: worker.json
+
+`sudo nano /etc/cesspro/worker.json`. The token is already there. Put this in `routers` (the `...` parts are
+typed on the server only):
+
+```json
+{
+  "name": "Lospino D",
+  "address": "10.77.0.12",
+  "port": 8443,
+  "api_user": "cesspro-api",
+  "api_password": "... (from step 2)",
+  "router_token": "cra_... (from step 1)",
+  "cert_sha256": "... (from step 4)",
+  "cert_pem": "... (the contents of lospino-d.pem, newlines written as \\n)",
+  "slug": "lospino-d"
+}
+```
+
+Leave `backup_age_recipient` and `mkc_range` out for now. Then:
+
+```bash
+sudo python3 -m json.tool /etc/cesspro/worker.json >/dev/null && echo json ok
+sudo systemctl restart cesspro-worker && journalctl -u cesspro-worker -n 40 --no-pager
+```
+
+The panel's Lospino D page should show "last report" within a minute.
+
+## Step 6. Router: the fail-safe check-in (Muse)
+
+Open `routeros/cesspro-agent.rsc`, type the router key from step 1 in place of `PASTE_ROUTER_KEY_HERE`, and
+`/import` it. It stays quiet while the tunnel is up and takes over if the tunnel drops.
+
+## Step 7. Tell Gilfoyle
+
+Send him the handshake time, whether the worker reported (yes or no), and whether guest login still works. Send
+no keys, passwords or IPs.
+
+## Later, in this order
+
+1. **Close public SSH again with lockdown.sh v3 [needs Clemence's yes].** In plain words: after this the server
+   can only be reached through Oracle's Bastion from Clemence's own internet connection. The new script checks that
+   the Bastion route works before it closes anything, and `--undo` puts it back. See oracle/README.md step 5.
+2. **Weekly backups**, only after step 1: oracle/README.md "Weekly backups". `backup-setup.sh` also limits the
+   admin login to the Bastion **[needs Clemence's yes]**, and it now refuses to run outside a Bastion session.
+3. Muse's own admin account and two-step login go live when Clemence says yes.
