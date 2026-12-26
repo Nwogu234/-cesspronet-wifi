@@ -219,7 +219,15 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
           <h2>Router key</h2>
           {token && <div className="note warn"><strong>Copy this key now. It is shown only once:</strong><br /><code style={{ wordBreak: 'break-all' }}>{token}</code></div>}
           <p className="muted">The router uses this key to report here. {r?.token_created_at ? `Current key made ${when(r.token_created_at)}.` : 'No key yet.'} Making a new key stops the old one at once, so the router stops reporting until it has the new key.</p>
-          <form action={issueAgentToken}><input type="hidden" name="lodge_id" value={lodgeId} /><button className="alt">{r?.has_token ? 'Replace router key' : 'Make router key'}</button></form>
+          {r?.has_token ? (
+            <details>
+              <summary className="btn alt">Replace router key</summary>
+              <div className="note warn">This router stops reporting at once and stays cut off until the new key is pasted on the router and the server. Only do this when you are ready to do both.</div>
+              <form action={issueAgentToken}><input type="hidden" name="lodge_id" value={lodgeId} /><button className="danger">Yes, replace the key now</button></form>
+            </details>
+          ) : (
+            <form action={issueAgentToken}><input type="hidden" name="lodge_id" value={lodgeId} /><button className="alt">Make router key</button></form>
+          )}
         </div>
       )}
     </>
