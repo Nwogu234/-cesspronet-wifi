@@ -215,7 +215,7 @@ Run each block on its own and send the output. Undo for blocks 2 to 4 is block 6
    ```bash
    sudo iptables -I FORWARD 1 -i wg0 -j DROP && sudo netfilter-persistent save
    ```
-3. Remove the unused SSH rule for 10.77.0.96/27 (it overlaps the join pool .96-.99; no peer uses it, nobody loses
+3. ONLY AFTER CLEMENCE'S YES for this step. Skip it until then. Remove the unused SSH rule for 10.77.0.96/27 (it overlaps the join pool .96-.99; no peer uses it, nobody loses
    access). First check it shows exactly one line, then delete that line:
    ```bash
    N=$(sudo iptables -L INPUT -n --line-numbers | awk '/10\.77\.0\.96\/27/ {print $1}'); echo "$N"   # must be ONE number
@@ -226,7 +226,7 @@ Run each block on its own and send the output. Undo for blocks 2 to 4 is block 6
 4. Checks (all must hold):
    ```bash
    sudo iptables -S FORWARD | sed -n 2p        # -A FORWARD -i wg0 -j DROP
-   sudo iptables -S INPUT | grep -c 10.77.0.96  # 0
+   sudo iptables -S INPUT | grep -c 10.77.0.96  # 0 once step 3 is done (1 before)
    sudo wg show wg0 latest-handshakes           # 4 lines, all within the last few minutes
    ```
    The panel shows all four lodges reporting, and CLEMENCE's router login page still opens.
