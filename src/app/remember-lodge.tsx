@@ -31,7 +31,7 @@ export function LodgeAsk({ lodges }: { lodges: { name: string; slug: string }[] 
       <p className="muted">Pick it once. The app then shows that lodge.</p>
       <div className="list-group">
         {lodges.map((l) => (
-          <a key={l.slug} href={`/l/${l.slug}`} className="list-row">
+          <a key={l.slug} href={`/choose/${l.slug}`} className="list-row">
             <span className="list-ico lodge">{l.name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>
             <span className="list-txt"><b>{l.name}</b></span>
           </a>

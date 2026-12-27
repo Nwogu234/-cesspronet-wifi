@@ -1,13 +1,16 @@
 import Link from 'next/link';
-import { requireCustomer } from '@/lib/auth';
+import { currentCustomer } from '@/lib/auth';
+import { one } from '@/lib/db';
+import { LODGE_ON_PANEL } from '@/lib/on-panel';
 import { hotspotLoginUrl, naira, when } from '@/lib/format';
 import { ordersForCustomer, type OrderView } from '@/lib/orders';
 import { testMode } from '@/lib/mode';
 import { balance } from '@/lib/points';
 import { vapidPublicKey } from '@/lib/push';
-import { activeLodges, currentLodge } from '@/lib/lodge-choice';
+import { activeLodges, chosenLodge, currentLodge, LODGE_COOKIE_DAYS } from '@/lib/lodge-choice';
 import { Notices } from '../notices';
-import { LodgeAsk, LodgeBar } from '../remember-lodge';
+import { LodgeAsk, LodgeBar, RememberLodge } from '../remember-lodge';
+import { LodgePlans } from '../lodge-plans';
 import { PushOptIn } from '../push-optin';
 import { CopyCode } from '../copy-code';
 import { UsagePanel, usageOf, usageShort } from './usage';
@@ -22,33 +25,37 @@ const bought = (o: OrderView) =>
   o.points_spent > 0 ? `Got ${when(o.paid_at ?? o.created_at)} for ${o.points_spent.toLocaleString()} CessPoints` : `Bought ${when(o.paid_at ?? o.created_at)} · ${naira(o.amount_kobo)}`;
 
 export default async function MyWifi() {
-  const customer = await requireCustomer('/my-plan');
+  // My WiFi is the app's home (CLEMENCE, 27 Dec: no separate Plans tab). Guests who are not logged in see their lodge's plans.
+  const customer = await currentCustomer();
   const test = await testMode();
-  const [orders, pts] = await Promise.all([ordersForCustomer(customer.id, test), balance(customer.id, test)]);
+  const [orders, pts] = customer ? await Promise.all([ordersForCustomer(customer.id, test), balance(customer.id, test)]) : [[], null];
   const key = vapidPublicKey();
-  // Everything is about the guest's lodge (CLEMENCE, 27 Dec): the one on this phone, else their main lodge. None: ask first.
-  const lodge = await currentLodge(customer.id);
+  // Everything is about the guest's lodge: the one on this phone, else their main lodge. None: ask first.
+  const lodge = await currentLodge(customer?.id ?? null);
+  const fromPhone = lodge && (await chosenLodge())?.id === lodge.id;
+  const panel = lodge ? await one<{ on_panel: boolean }>(`select ${LODGE_ON_PANEL} on_panel from lodges l where l.id = $1`, [lodge.id]) : null;
   const here = lodge ? orders.filter((o) => o.lodge_id === lodge.id) : [];
   // Codes bought at other lodges never vanish: they sit behind a small "Codes from other lodges" link.
   const elsewhere = lodge ? orders.filter((o) => o.lodge_id !== lodge.id) : orders;
-  // The big ticket shows the plan in use right now, or else the newest one. Everything else is listed below, newest first.
-  const latest = here.find((o) => usageOf(o).kind === 'active') ?? here[0];
+  // A plan that can still be used (not run out, not cancelled) goes on the big ticket. With none, the plans come first.
+  const usable = (o: OrderView) => o.status === 'fulfilled' && Boolean(o.code) && o.code_state !== 'revoked' && usageOf(o).kind !== 'finished';
+  // CessPoints free-day vouchers are listed on the CessPoints page; the big ticket prefers a bought plan unless a voucher is in use.
+  const latest = here.find((o) => usageOf(o).kind === 'active') ?? here.find((o) => usable(o) && !o.use_by) ?? here.find(usable);
   const earlier = here.filter((o) => o !== latest);
   return (
     <>
       <h1 className="page-title">My WiFi</h1>
+      {lodge && fromPhone && <RememberLodge slug={lodge.slug} days={LODGE_COOKIE_DAYS} loggedIn={Boolean(customer)} />}
       {lodge && <LodgeBar name={lodge.name} />}
       <Notices lodgeIds={lodge ? [lodge.id] : []} />
 
       {!lodge && <LodgeAsk lodges={await activeLodges()} />}
 
       {lodge && !latest && (
-        <div className="empty">
-          <div className="empty-ico" aria-hidden="true">📶</div>
-          <b>{lodge ? `No codes for ${lodge.name} yet` : 'No codes yet'}</b>
-          <p className="muted">Your codes are saved here.</p>
-          <Link className="btn" href={lodge ? `/l/${lodge.slug}` : '/wifi'}>Buy a plan</Link>
-        </div>
+        <>
+          <LodgePlans lodgeId={lodge.id} onPanel={Boolean(panel?.on_panel)} />
+          {!customer && <p className="muted center">Bought before? <Link href="/login?next=/my-plan">Log in</Link> to see your codes.</p>}
+        </>
       )}
 
       {latest && (
@@ -80,11 +87,11 @@ export default async function MyWifi() {
       )}
 
 
-      <Link href="/earn" className="points-strip">
+      {pts && <Link href="/earn" className="points-strip">
         <span className="points-strip-star" aria-hidden="true">★</span>
-        <span><b>{pts.points.toLocaleString()} CessPoints</b><small>Swap points for free WiFi</small></span>
+        <span><b>{pts.points.toLocaleString()} CessPoints</b><small>Free days with your next plan</small></span>
         <span className="chev" aria-hidden="true">›</span>
-      </Link>
+      </Link>}
 
       {earlier.length > 0 && (
         <>
@@ -100,8 +107,8 @@ export default async function MyWifi() {
         </details>
       )}
 
-      {key && <PushOptIn publicKey={key} lodge={lodge?.slug} compact />}
-      {lodge && latest && <p className="center"><Link className="btn alt" href={`/l/${lodge.slug}`}>Buy another plan</Link></p>}
+      {key && customer && <PushOptIn publicKey={key} lodge={lodge?.slug} compact />}
+      {lodge && latest && <p className="center"><Link className="btn alt" href={`/l/${lodge.slug}#plans`}>Buy another plan</Link></p>}
     </>
   );
 }
@@ -112,7 +119,7 @@ function PlanList({ orders }: { orders: OrderView[] }) {
             {orders.map((o) => (
               <details className="list-row code-row" key={o.id}>
                 <summary>
-                  <span className="list-txt"><b>{o.plan_name} · {o.lodge_name}</b><small>{[usageShort(usageOf(o)), when(o.paid_at ?? o.created_at)].filter(Boolean).join(' · ')}</small></span>
+                  <span className="list-txt"><b>{o.use_by ? 'Free day' : o.plan_name} · {o.lodge_name}</b><small>{[usageShort(usageOf(o)), when(o.paid_at ?? o.created_at)].filter(Boolean).join(' · ')}</small></span>
                   <span className="code-row-code">{o.status === 'fulfilled' && o.code ? o.code : o.status === 'refunded' ? 'Refunded' : 'Refund due'}</span>
                 </summary>
                 <div className="code-row-body">

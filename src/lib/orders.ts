@@ -6,19 +6,19 @@ import { deliverCode } from './notify';
 import { checkStuckPayments, raiseAlert } from './alerts';
 import { domainAllowed, payVia, startPayment, verifyPayment } from './paystack';
 import { LODGE_ON_PANEL } from './on-panel';
-import { awardOrder } from './points';
+import { attachVoucher, awardOrder, settleVoucher } from './points';
 
 export type OrderView = {
   id: string; reference: string; status: string; is_test: boolean; amount_kobo: number; fee_kobo: number; created_at: Date; paid_at: Date | null;
   customer_id: string; lodge_id: string; lodge_slug: string; lodge_name: string; plan_name: string; duration_label: string; data_label: string | null;
-  speed_label: string | null; devices: number; points_spent: number; code: string | null; code_password: string | null; code_state: string | null;
+  speed_label: string | null; devices: number; points_spent: number; voucher_of: string | null; use_by: Date | null; code: string | null; code_password: string | null; code_state: string | null;
   hotspot_login_url: string | null; first_used_at: Date | null; time_left_seconds: string | null; data_left_bytes: string | null; last_synced_at: Date | null;
   duration_minutes: number | null; data_mb: number | null; data_used_bytes: string | null; ends_at: Date | null; router_seen_at: Date | null;
 };
 
 const ORDER_SELECT = `
   select o.id, o.reference, o.status, o.is_test, o.amount_kobo, o.fee_kobo, o.created_at, o.paid_at, o.customer_id,
-         o.lodge_id, l.slug as lodge_slug, l.name as lodge_name, l.hotspot_login_url, p.name as plan_name, p.duration_label, p.data_label, p.speed_label, p.devices, p.duration_minutes, p.data_mb, o.points_spent,
+         o.lodge_id, l.slug as lodge_slug, l.name as lodge_name, l.hotspot_login_url, p.name as plan_name, p.duration_label, p.data_label, p.speed_label, p.devices, p.duration_minutes, p.data_mb, o.points_spent, o.voucher_of, o.use_by,
          case when o.status = 'fulfilled' then c.code end as code,
          case when o.status = 'fulfilled' then c.password end as code_password,
          case when o.status = 'fulfilled' then c.state::text end as code_state,
@@ -35,11 +35,11 @@ export const ordersForCustomer = (customerId: string, isTest = false) =>
   q<OrderView>(`${ORDER_SELECT} where o.customer_id = $1 and o.is_test = $2 and o.status in ('fulfilled','refund_needed','refunded') order by o.created_at desc limit 500`, [customerId, isTest]);
 
 /** Create the order, hold a code, and return where to send the buyer. */
-export async function beginCheckout(customer: { id: string; phone: string | null; email: string | null }, planId: string, isTest = false):
+export async function beginCheckout(customer: { id: string; phone: string | null; email: string | null }, planId: string, isTest = false, freeDays = 0):
   Promise<{ ok: true; url: string } | { ok: false; reason: 'no_plan' | 'out_of_stock' | 'payment_unavailable' | 'no_router' }> {
   const plan = await one<{ id: string; lodge_id: string; price_kobo: number; name: string; on_panel: boolean }>(
     `select p.id, p.lodge_id, p.price_kobo, p.name, ${LODGE_ON_PANEL} on_panel from plans p join lodges l on l.id = p.lodge_id
-      where p.id = $1 and p.active and l.active`, [planId]);
+      where p.id = $1 and p.active and p.voucher_days is null and l.active`, [planId]);
   if (!plan) return { ok: false, reason: 'no_plan' };
   if (!plan.on_panel) return { ok: false, reason: 'no_router' };
 
@@ -50,23 +50,27 @@ export async function beginCheckout(customer: { id: string; phone: string | null
     `insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo, fee_kobo, is_test) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
     [reference, customer.id, plan.lodge_id, plan.id, total, fee, isTest]);
   if (!isTest) await checkStuckPayments(plan.lodge_id).catch(() => {});
-  const held = await one<{ hold_code: string | null }>('select hold_code($1, $2)', [order!.id, Number(process.env.HOLD_MINUTES) || 20]);
+  const holdMinutes = Number(process.env.HOLD_MINUTES) || 20;
+  const held = await one<{ hold_code: string | null }>('select hold_code($1, $2)', [order!.id, holdMinutes]);
   if (!held?.hold_code) {
     await q(`update orders set status = 'abandoned', note = 'out of stock at checkout' where id = $1`, [order!.id]);
     return { ok: false, reason: 'out_of_stock' };
   }
+  // CessPoints free days, only with a plan bought now: hold the voucher's codes. Points move only once this order is paid.
+  const withDays = freeDays > 0 ? await attachVoucher(order!.id, freeDays, holdMinutes) : 0;
   try {
     const url = await startPayment({
       reference,
       amountKobo: total,
       email: customer.email ?? `${customer.phone ?? customer.id}@wifi.cesspro.invalid`,
       metadata: { order_id: order!.id, plan: plan.name, phone: customer.phone ?? '',
-        plan_price: `NGN ${plan.price_kobo / 100}`, service_fee: `NGN ${fee / 100}` },
+        plan_price: `NGN ${plan.price_kobo / 100}`, service_fee: `NGN ${fee / 100}`, ...(withDays ? { free_days: String(withDays) } : {}) },
     }, isTest);
     return { ok: true, url };
   } catch (e) {
     console.error(e);
     await q('select release_hold($1)', [order!.id]);
+    await q('select release_hold(id) from orders where free_with = $1', [order!.id]);
     return { ok: false, reason: 'payment_unavailable' };
   }
 }
@@ -97,7 +101,15 @@ export async function settle(reference: string, opts: { fakePaid?: boolean } = {
   const r = await one<{ status: string; code_id: string | null; already_done: boolean }>(
     'select status, code_id, already_done from fulfil_order($1, $2, $3)', [reference, amount, JSON.stringify(raw)]);
   const order = await orderByReference(reference);
-  // CessPoints for the plan. One lot per order, so a second settle adds nothing.
+  // The CessPoints voucher ticked at checkout: points taken and codes handed out together, once.
+  const free = order?.status === 'fulfilled' ? await settleVoucher(order.id).catch((e) => { console.error(e); return []; }) : [];
+  for (const fd of free) {
+    const f = await one<OrderView>(`${ORDER_SELECT} where o.id = $1`, [fd.orderId]);
+    const cust = await one<{ phone: string | null; email: string | null }>('select phone, email from customers where id = $1', [order!.customer_id]);
+    if (f?.code) await deliverCode({ orderId: f.id, codeId: fd.codeId, code: f.code, password: f.code_password,
+      plan: `${f.plan_name} (free, CessPoints)`, lodge: f.lodge_name, phone: cust!.phone, email: cust!.email }).catch((e) => console.error(e));
+  }
+  // CessPoints for the plan, after the voucher, so a plan never pays for its own free days. One lot per order.
   if (order?.status === 'fulfilled') await awardOrder(order.id).catch((e) => console.error(e));
   if (!r || !order || r.already_done) return order;
 

@@ -24,9 +24,13 @@ export function StatusCheck({ waiting, children }: { waiting: number; children: 
   const [started, setStarted] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const [manual, setManual] = useState(false);
+  const [stuck, setStuck] = useState(false);
   const lastAsk = useRef(0);
 
-  const ask = useCallback(() => { lastAsk.current = Date.now(); askForReports().catch(() => {}); }, []);
+  const ask = useCallback(() => {
+    lastAsk.current = Date.now();
+    askForReports().then((r) => setStuck(Boolean(r?.serverStuck))).catch(() => {});
+  }, []);
   const recheck = useCallback(() => {
     const t = Date.now();
     setStarted(t); setNow(t); setManual(true); ask(); router.refresh();
@@ -49,7 +53,16 @@ export function StatusCheck({ waiting, children }: { waiting: number; children: 
     return () => clearInterval(t);
   }, [busy, ask, router]);
 
-  return <StatusCtx.Provider value={{ checking, busy, recheck }}>{children}</StatusCtx.Provider>;
+  return (
+    <StatusCtx.Provider value={{ checking, busy, recheck }}>
+      {stuck && (
+        <p className="note bad" role="alert">
+          The server link is not answering. Lodges may look Offline and changes wait. Tell CLEMENCE.
+        </p>
+      )}
+      {children}
+    </StatusCtx.Provider>
+  );
 }
 
 /** Status of one router. `fresh` = reported in the last 5 minutes (decided on the server). */
