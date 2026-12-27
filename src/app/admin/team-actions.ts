@@ -9,6 +9,7 @@ import { str } from '@/lib/format';
 import { makeTeamResetLink } from '@/lib/account';
 import { alertLordAdmins } from '@/lib/notify';
 import { siteUrl } from '@/lib/paystack';
+import { logActivity } from '@/lib/activity';
 
 // Team access. Only a Lord admin (role 'owner') can give, change or take away admin access.
 // Nobody can change their own access here, and there is always at least one active Lord admin.
@@ -35,6 +36,7 @@ export async function grantAdmin(form: FormData) {
     if ((e as { code?: string }).code === '23505') back('Another admin login already uses that email address.');
     throw e;
   }
+  await logActivity(me.id, 'team', `Gave ${c!.full_name} ${role === 'owner' ? 'Lord admin' : 'admin'} access`);
   back(`${c!.full_name} is now ${role === 'owner' ? 'a Lord admin' : 'an admin'}.`, true);
 }
 
@@ -63,6 +65,9 @@ export async function changeAdmin(form: FormData) {
     return null;
   });
   if (result) back(result);
+  const who = await one<{ name: string; role: string; active: boolean }>(
+    'select coalesce(c.full_name, a.full_name) name, a.role, a.active from admins a left join customers c on c.id = a.customer_id where a.id = $1', [id]);
+  if (who) await logActivity(me.id, 'team', `Changed ${who.name}: ${who.active ? (who.role === 'owner' ? 'Lord admin' : 'Admin') : 'access off'}`);
   back('Saved.', true);
 }
 
@@ -76,6 +81,7 @@ export async function teamResetLink(form: FormData) {
     'select a.customer_id, coalesce(c.full_name, a.full_name) name from admins a left join customers c on c.id = a.customer_id where a.id = $1', [id]);
   if (!a?.customer_id) back('This login is not linked to a WiFi account.');
   const token = await makeTeamResetLink(a!.customer_id!, me.id);
+  await logActivity(me.id, 'team', `Made a password reset link for ${a!.name}`);
   redirect(`/admin/team?link=${encodeURIComponent(`${siteUrl()}/reset-password?t=${token}`)}&for=${encodeURIComponent(a!.name)}`);
 }
 
@@ -99,6 +105,7 @@ export async function resetTwoStep(form: FormData) {
   });
   if (!done) back('That person does not have two-step login on.');
   console.warn(`[security] two-step login for admin ${id} reset by ${me.id}`);
+  await logActivity(me.id, 'team', `Reset two-step login for ${done}`);
   await alertLordAdmins('Two-step login was reset',
     `${me.full_name} reset two-step login for ${done}. They set it up again at their next login. If this was not expected, check the Team page.`, null);
   back(`Two-step login for ${done} was reset. They set it up again at their next login.`, true);
@@ -115,6 +122,7 @@ export async function createAgent(form: FormData) {
   if (!/^[A-Za-z0-9 ._-]{2,60}$/.test(name)) back('Give the agent a short name (letters and numbers).');
   await q(`insert into admins (full_name, email, password_hash, role, granted_by, granted_at)
            values ($1, $2, null, 'agent', $3, now())`, [name, `agent-${randomBytes(6).toString('hex')}@agents.invalid`, me.id]);
+  await logActivity(me.id, 'team', `Made agent account ${name}`);
   back(`Agent account ${name} made. Make it a key below.`, true);
 }
 
@@ -134,6 +142,7 @@ export async function issueAgentKey(form: FormData) {
   if (!name) back('That agent was not found, or it is switched off.');
   // Handed to the page in a short-lived cookie, never in the address bar.
   (await cookies()).set(AGENT_TOKEN_COOKIE, token, { httpOnly: true, sameSite: 'strict', secure: siteUrl().startsWith('https://'), path: '/admin/team', maxAge: 120 });
+  await logActivity(me.id, 'team', `Made a new key for agent ${name}`);
   await alertLordAdmins('New agent key made', `${me.full_name} made a new 30-day key for the agent account ${name}. Any older key for it has stopped working.`, me.id);
   back(`New key for ${name}. Copy it now: it is shown only once.`, true);
 }
@@ -152,16 +161,18 @@ export async function stopAgent(form: FormData) {
     return a.full_name;
   });
   if (!name) back('That agent was not found.');
+  await logActivity(me.id, 'team', off ? `Switched off agent ${name}` : `Stopped agent ${name}'s key`);
   await alertLordAdmins(off ? 'Agent account switched off' : 'Agent key stopped', `${me.full_name} ${off ? 'switched off the agent account' : 'stopped the key of'} ${name}.`, me.id);
   back(off ? `${name} is switched off and its key no longer works.` : `${name}'s key no longer works.`, true);
 }
 
 /** Switches an agent account back on (it still needs a new key). */
 export async function restartAgent(form: FormData) {
-  await requireOwner();
+  const me = await requireOwner();
   const id = str(form, 'id');
   if (!UUID.test(id)) back('That agent was not found.');
-  await q(`update admins set active = true, changed_at = now() where id = $1 and role = 'agent'`, [id]);
+  const r = await one<{ full_name: string }>(`update admins set active = true, changed_at = now() where id = $1 and role = 'agent' returning full_name`, [id]);
+  if (r) await logActivity(me.id, 'team', `Switched agent ${r.full_name} back on`);
   back('Agent switched back on. Make it a new key.', true);
 }
 

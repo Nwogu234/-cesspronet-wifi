@@ -5,9 +5,10 @@ import { redirect } from 'next/navigation';
 import { one, q } from '@/lib/db';
 import { requireAdmin, requireOwner, signOutAdmin, startAdminSession } from '@/lib/auth';
 import { parseCodes } from '@/lib/csv';
-import { normalisePhone, str } from '@/lib/format';
+import { naira, normalisePhone, str } from '@/lib/format';
 import { setTestModeCookie, testMode } from '@/lib/mode';
 import { recordAttempt, tooManyFails } from '@/lib/attempts';
+import { logActivity } from '@/lib/activity';
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 const UUID = /^[0-9a-f-]{36}$/;
@@ -37,6 +38,7 @@ export async function adminLogin(form: FormData) {
   if (!match) redirect('/admin/login?e=1');
   // Customer passwords may be as short as 6; admin needs a stronger one.
   if (match.customer_id && password.length < ADMIN_MIN_PASSWORD) redirect('/admin/login?e=short');
+  await logActivity(match.id, 'sign_in', 'Signed in to admin (password)');
   await startAdminSession(match.id); // asks for the two-step code, or TOTP setup, when needed
 }
 
@@ -63,7 +65,8 @@ export async function uploadCodes(form: FormData) {
   // Never guess a lodge or plan: a code stocked at the wrong lodge gets sold to a guest it does not work for.
   if (rows.some((r) => !r.lodge || !r.plan)) redirect('/admin/upload?e=' + encodeURIComponent('Choose the lodge and the plan before uploading (or put lodge and plan columns in the file). Nothing was uploaded.'));
   await one('select import_codes($1::jsonb, $2, $3, $4)', [JSON.stringify(rows), admin.id, source, await testMode()]);
-  const batch = await one<{ id: string }>('select id from import_batches where uploaded_by = $1 order by created_at desc limit 1', [admin.id]);
+  const batch = await one<{ id: string; accepted: number; rejected: number }>('select id, accepted, rejected from import_batches where uploaded_by = $1 order by created_at desc limit 1', [admin.id]);
+  await logActivity(admin.id, 'codes_upload', `Uploaded codes: ${batch?.accepted ?? 0} added, ${batch?.rejected ?? 0} refused`, { detail: { batch: batch?.id } });
   revalidatePath('/admin/stock');
   redirect(`/admin/upload?report=${batch!.id}`);
 }
@@ -95,7 +98,7 @@ function planFields(form: FormData) {
 }
 
 export async function savePlan(form: FormData) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const id = str(form, 'id');
   const lodge = str(form, 'lodge_id');
   const f = planFields(form);
@@ -122,13 +125,15 @@ export async function savePlan(form: FormData) {
     if ((e as { code?: string }).code === '23505') fail('That lodge already has a plan with this name.');
     throw e;
   }
+  await logActivity(admin.id, 'plan', `${id ? 'Changed' : 'Added'} plan "${f.name}": ${naira(f.price)}${f.active ? '' : ', not on sale'}`,
+    { lodgeId: id ? null : lodge, detail: { plan: id || null, profile: f.router_profile_name } });
   revalidatePath('/admin/plans');
   redirect('/admin/plans?saved=1');
 }
 
 /** Removes a plan and its unsold codes. Only allowed while it has no sales, so history is never lost. */
 export async function deletePlan(form: FormData) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const id = str(form, 'id');
   if (!UUID.test(id)) redirect('/admin/plans');
   const sold = await one<{ n: string }>('select count(*) n from orders where plan_id = $1', [id]);
@@ -136,14 +141,17 @@ export async function deletePlan(form: FormData) {
     redirect('/admin/plans?e=' + encodeURIComponent('This plan has sales, so it cannot be deleted. Untick "On sale" instead and it disappears from the site.'));
   }
   await q('delete from disable_tasks where code_id in (select id from codes where plan_id = $1)', [id]);
+  const gone = await one<{ name: string; lodge_id: string; n: string }>(
+    `select p.name, p.lodge_id, (select count(*) from codes where plan_id = p.id) n from plans p where p.id = $1`, [id]);
   await q('delete from codes where plan_id = $1', [id]);
   await q('delete from plans where id = $1', [id]);
+  if (gone) await logActivity(admin.id, 'plan', `Deleted plan "${gone.name}" and its ${gone.n} unsold codes`, { lodgeId: gone.lodge_id });
   revalidatePath('/', 'layout');
   redirect('/admin/plans?saved=1');
 }
 
 export async function saveLodge(form: FormData) {
-  await requireOwner();
+  const admin = await requireOwner();
   const name = str(form, 'name');
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   if (!name || !slug) redirect('/admin/lodges?e=' + encodeURIComponent('Lodge name is required.'));
@@ -154,6 +162,7 @@ export async function saveLodge(form: FormData) {
     if ((e as { code?: string }).code === '23505') redirect('/admin/lodges?e=' + encodeURIComponent('That lodge already exists.'));
     throw e;
   }
+  await logActivity(admin.id, 'lodge', `Added lodge "${name}"`);
   redirect('/admin/lodges?saved=1');
 }
 
@@ -165,7 +174,7 @@ function loginUrl(form: FormData): string | null {
 }
 
 export async function updateLodge(form: FormData) {
-  await requireOwner();
+  const admin = await requireOwner();
   const id = str(form, 'id');
   const name = str(form, 'name');
   if (!UUID.test(id) || !name) redirect('/admin/lodges?e=' + encodeURIComponent('Lodge name is required.'));
@@ -176,13 +185,14 @@ export async function updateLodge(form: FormData) {
     if ((e as { code?: string }).code === '23505') redirect('/admin/lodges?e=' + encodeURIComponent('Another lodge already has that name.'));
     throw e;
   }
+  await logActivity(admin.id, 'lodge', `Changed lodge "${name}"${form.get('active') === 'on' ? '' : ' (switched off)'}`, { lodgeId: id });
   revalidatePath('/', 'layout');
   redirect('/admin/lodges?saved=1');
 }
 
 /** Removes a lodge completely. Only allowed while it has no sales, so history is never lost. */
 export async function deleteLodge(form: FormData) {
-  await requireOwner();
+  const admin = await requireOwner();
   const id = str(form, 'id');
   if (!UUID.test(id)) redirect('/admin/lodges');
   const sold = await one<{ n: string }>('select count(*) n from orders where lodge_id = $1', [id]);
@@ -192,7 +202,9 @@ export async function deleteLodge(form: FormData) {
   await q('delete from disable_tasks where code_id in (select id from codes where lodge_id = $1)', [id]);
   await q('delete from codes where lodge_id = $1', [id]);
   await q('delete from plans where lodge_id = $1', [id]);
+  const lodge = await one<{ name: string }>('select name from lodges where id = $1', [id]);
   await q('delete from lodges where id = $1', [id]);
+  await logActivity(admin.id, 'lodge', `Deleted lodge "${lodge?.name ?? '?'}"`);
   revalidatePath('/', 'layout');
   redirect('/admin/lodges?saved=1');
 }
@@ -201,7 +213,11 @@ export async function revokeCode(form: FormData) {
   const admin = await requireAdmin();
   const id = str(form, 'code_id');
   const reason = str(form, 'reason') || 'revoked by admin';
-  if (UUID.test(id)) await q('select revoke_code($1, $2, $3)', [id, reason.slice(0, 200), admin.id]);
+  if (UUID.test(id)) {
+    await q('select revoke_code($1, $2, $3)', [id, reason.slice(0, 200), admin.id]);
+    const c = await one<{ lodge_id: string; plan: string }>('select c.lodge_id, p.name plan from codes c join plans p on p.id = c.plan_id where c.id = $1', [id]);
+    await logActivity(admin.id, 'codes_revoke', `Revoked a ${c?.plan ?? ''} code`, { lodgeId: c?.lodge_id, detail: { code: id } });
+  }
   redirect(str(form, 'back') === 'sales' ? '/admin/sales' : '/admin/disable');
 }
 
@@ -213,26 +229,32 @@ export async function markDisabled(form: FormData) {
 }
 
 export async function markRefunded(form: FormData) {
-  await requireOwner();
+  const admin = await requireOwner();
   const id = str(form, 'order_id');
-  if (UUID.test(id)) await q(`update orders set status = 'refunded' where id = $1 and status = 'refund_needed'`, [id]);
+  if (UUID.test(id)) {
+    const o = await one<{ amount_kobo: number; lodge_id: string; reference: string }>(
+      `update orders set status = 'refunded' where id = $1 and status = 'refund_needed' returning amount_kobo, lodge_id, reference`, [id]);
+    if (o) await logActivity(admin.id, 'refund', `Marked order ${o.reference} refunded, ${naira(o.amount_kobo)}`, { lodgeId: o.lodge_id });
+  }
   redirect('/admin/sales');
 }
 
 export async function expireBatch(form: FormData) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const lodge = str(form, 'lodge_id'), batch = str(form, 'batch');
   if (UUID.test(lodge) && batch) {
-    await q(`update codes set state = 'expired_stock', held_until = null, order_id = null
-              where lodge_id = $1 and batch = $2 and state = 'unused' and is_test = $3`, [lodge, batch, await testMode()]);
+    const n = await q(`update codes set state = 'expired_stock', held_until = null, order_id = null
+              where lodge_id = $1 and batch = $2 and state = 'unused' and is_test = $3 returning id`, [lodge, batch, await testMode()]);
+    await logActivity(admin.id, 'codes_expire', `Took ${n.length} unsold codes of batch ${batch.slice(0, 60)} off sale`, { lodgeId: lodge });
   }
   redirect('/admin/stock');
 }
 
 /** Staff-only switch between production data and labelled test data. Affects this login only. */
 export async function setTestMode(form: FormData) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   await setTestModeCookie(str(form, 'on') === '1');
+  await logActivity(admin.id, 'test_mode', str(form, 'on') === '1' ? 'Switched to test mode' : 'Switched back to real sales');
   revalidatePath('/', 'layout');
   redirect('/admin');
 }

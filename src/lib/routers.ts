@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { one, q, tx } from '@/lib/db';
+import { alertCodeFlags, checkRouterCodes, type NewFlag } from '@/lib/code-check';
 
 // ---------------------------------------------------------------- tokens
 
@@ -104,6 +105,12 @@ export function isWorker(auth: string | null): boolean {
 
 /** Saves one report from a router. `users`, when sent, is the router's whole hotspot user list. */
 export async function saveReport(routerId: string, r: Report): Promise<{ sessions: number; users: number | null }> {
+  const out = await saveReportTx(routerId, r);
+  if (out.flags.length) await alertCodeFlags(routerId, out.flags).catch((e) => console.error('code check alert failed', e));
+  return { sessions: out.sessions, users: out.users };
+}
+
+async function saveReportTx(routerId: string, r: Report): Promise<{ sessions: number; users: number | null; flags: NewFlag[] }> {
   const clock = parseRouterTime(r.clock);
   const sessions = Array.isArray(r.sessions) ? r.sessions.slice(0, 1000) : [];
   return tx(async (c) => {
@@ -127,6 +134,7 @@ export async function saveReport(routerId: string, r: Report): Promise<{ session
   }
 
   let userCount: number | null = null;
+  let flags: NewFlag[] = [];
   if (Array.isArray(r.users)) {
     const u = r.users.slice(0, 20000).map((x) => {
       const comment = text(x.comment, 500);
@@ -161,6 +169,16 @@ export async function saveReport(routerId: string, r: Report): Promise<{ session
          from router_users u join routers r on r.id = u.router_id
         where u.router_id = $1 and c.lodge_id = r.lodge_id and c.code = u.name and c.order_id is not null`,
       [routerId]);
+    // Codes on the router that did not come through a sale.
+    // A failed check must never cost the report (the router would look offline), so it runs in a savepoint.
+    await q('savepoint code_check');
+    try {
+      flags = await checkRouterCodes(q, routerId);
+      await q('release savepoint code_check');
+    } catch (e) {
+      await q('rollback to savepoint code_check');
+      console.error('code check failed', e);
+    }
   }
 
   const rx = int(r.traffic?.rx), tx = int(r.traffic?.tx);
@@ -168,7 +186,7 @@ export async function saveReport(routerId: string, r: Report): Promise<{ session
     await q('insert into router_traffic (router_id, rx_bytes, tx_bytes) values ($1, $2, $3) on conflict do nothing', [routerId, rx, tx]);
     await q(`delete from router_traffic where router_id = $1 and at < now() - interval '35 days'`, [routerId]);
   }
-  return { sessions: s.length, users: userCount };
+  return { sessions: s.length, users: userCount, flags };
   });
 }
 
