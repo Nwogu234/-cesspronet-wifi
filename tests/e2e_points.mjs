@@ -33,6 +33,7 @@ async function adminLogin(email, pw) {
 async function buy(p, plan) {
   await p.goto(`${B}/l/lospino-d`);
   await p.locator('.plan-row', { hasText: plan }).getByRole('button', { name: 'Buy' }).click();
+  await p.getByRole('button', { name: /^Pay ₦/ }).click();
   await p.waitForURL(/\/pay\/fake/);
   await p.getByRole('button', { name: 'Pay (pretend)' }).click();
   await p.waitForURL(/\/pay\/callback/);
