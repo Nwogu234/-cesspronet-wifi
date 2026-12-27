@@ -3,6 +3,7 @@
 
     sudo python3 -I add-router.py "Lospino D" 10.77.0.12 lospino-d.pem <cert sha256 the router printed>
     sudo python3 -I add-router.py --set-key "Lospino D"     (after making a new router key in the panel)
+    sudo python3 -I add-router.py --set-password "OKC"      (the API password saved for a router is wrong)
 
 It asks for the router's API password and its cra_ router key without showing them, checks the certificate
 file against the fingerprint the router printed, refuses duplicates, and writes the file in one step (mode 600).
@@ -22,6 +23,13 @@ CONF = '/etc/cesspro/worker.json'
 
 def fail(msg):
     sys.exit('add-router: ' + msg + ' (nothing was changed)')
+
+
+def ask_password():
+    password = getpass.getpass('API password the router printed (not shown): ').strip()
+    if not re.match(r'^[A-Za-z0-9]{32}$', password):
+        fail('the API password should be the 32 letters and digits the router printed')
+    return password
 
 
 def ask_token():
@@ -62,11 +70,28 @@ def set_key(name):
     print('new router key saved for ' + name + '; restart the worker')
 
 
+def set_password(name):
+    """Replace one router's API password (when the saved one is wrong). Nothing else changes."""
+    with open(CONF, encoding='utf-8') as f:
+        cfg = json.load(f)
+    found = [r for r in cfg.get('routers', []) if r.get('name') == name]
+    if len(found) != 1:
+        fail(name + ' is not in worker.json exactly once')
+    password = ask_password()
+    if password == found[0].get('api_password'):
+        fail('that is the same password as before')
+    found[0]['api_password'] = password
+    write(cfg)
+    print('new API password saved for ' + name + '; restart the worker')
+
+
 def main():
     if os.geteuid() != 0:
         fail('run with sudo')
     if len(sys.argv) == 3 and sys.argv[1] == '--set-key':
         return set_key(sys.argv[2])
+    if len(sys.argv) == 3 and sys.argv[1] == '--set-password':
+        return set_password(sys.argv[2])
     if len(sys.argv) != 5:
         fail('usage: add-router.py "<name>" <10.77.0.11-19> <cert.pem> <cert sha256>')
     name, address, pem_path, expect = sys.argv[1:]
@@ -94,9 +119,7 @@ def main():
         if r.get('address') == address or r.get('name') == name:
             fail(name + ' or ' + address + ' is already in worker.json')
 
-    password = getpass.getpass('API password the router printed (not shown): ').strip()
-    if not re.match(r'^[A-Za-z0-9]{32}$', password):
-        fail('the API password should be the 32 letters and digits the router printed')
+    password = ask_password()
     token = ask_token()
 
     routers.append({

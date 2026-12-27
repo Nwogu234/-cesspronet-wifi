@@ -63,7 +63,7 @@ def rid(v):
     # "400 missing or invalid resource identifier". Only a real id passes, so nothing else
     # can reach the path.
     v = str(v)
-    if not RID.match(v):
+    if not RID.fullmatch(v):
         raise RuntimeError('router gave an unexpected item id')
     return v
 
