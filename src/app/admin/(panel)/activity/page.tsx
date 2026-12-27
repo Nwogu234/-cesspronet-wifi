@@ -1,4 +1,4 @@
-import { q } from '@/lib/db';
+import { one, q } from '@/lib/db';
 import { requireOwner } from '@/lib/auth';
 import { naira, when } from '@/lib/format';
 import { modeSql, testMode } from '@/lib/mode';
@@ -6,7 +6,8 @@ import { maskCode } from '@/lib/code-check';
 import { settleFlag } from '../../activity-actions';
 
 // Activity: everything staff, customers and routers did, newest first, plus the router code check.
-// Lord admins only. Codes are shown masked to the last two characters.
+// Lord admins only. Codes are shown masked to the last two characters. The code check (flags) shows only to
+// people with "Security alerts" switched on (CLEMENCE chose herself only, 27 Dec 2026), like its emails.
 
 const UUID = /^[0-9a-f-]{36}$/;
 const TYPES: Record<string, { label: string; tag: string }> = {
@@ -38,8 +39,9 @@ function commandText(kind: string, p: Record<string, unknown>, status: string): 
 }
 
 export default async function Activity({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireOwner(); // auth: checked in the page itself; the layout check alone can be skipped
+  const me = await requireOwner(); // auth: checked in the page itself; the layout check alone can be skipped
   const sp = await searchParams;
+  const sec = (await one<{ sec: boolean }>('select gets_security_alerts sec from admins where id = $1', [me.id]))?.sec === true;
   const T = modeSql(await testMode());
   const days = ['1', '7', '30', '90'].includes(sp.days ?? '') ? Number(sp.days) : 7;
   const lodge = UUID.test(sp.lodge ?? '') ? sp.lodge! : '';
@@ -51,7 +53,7 @@ export default async function Activity({ searchParams }: { searchParams: Promise
     q<{ id: string; name: string }>(`select a.id, coalesce(c.full_name, a.full_name) name from admins a left join customers c on c.id = a.customer_id order by 2`),
     q<{ id: string; name: string; kind: string; profile: string | null; site_plan: boolean; in_use: boolean; found_at: Date; lodge: string }>(
       `select f.id, f.name, f.kind, f.profile, f.site_plan, f.in_use, f.found_at, l.name lodge
-         from code_flags f join lodges l on l.id = f.lodge_id where f.resolved_at is null order by f.found_at desc limit 100`),
+         from code_flags f join lodges l on l.id = f.lodge_id where $1 and f.resolved_at is null order by f.found_at desc limit 100`, [sec]),
     q<{ lodge: string; reporting: boolean; baselined: boolean; older: string; open: string }>(
       `select l.name lodge, r.last_seen_at > now() - interval '75 minutes' reporting, r.codes_baselined_at is not null baselined,
               (select count(*) from router_code_seen s where s.router_id = r.id and s.older) older,
@@ -74,12 +76,13 @@ export default async function Activity({ searchParams }: { searchParams: Promise
          left join admins ad on ad.id = rc.requested_by left join customers c on c.id = ad.customer_id
        union all
        select f.found_at, 'flag', f.kind, null, 'Router check', l.name, f.profile, jsonb_build_object('name', f.name, 'site_plan', f.site_plan), f.lodge_id
-         from code_flags f join lodges l on l.id = f.lodge_id
+         from code_flags f join lodges l on l.id = f.lodge_id where $4
      ) x
      where x.at > now() - make_interval(days => $1)
        and ($2 = '' or x.lodge_id::text = $2)
        and ($3 = '' or ($3 = 'customer' and x.source = 'order') or ($3 = 'router' and x.source = 'flag') or x.admin_id::text = $3)
-     order by x.at desc limit 500`, [days, lodge, who]);
+       and ($4 or x.kind <> 'code_flag')
+     order by x.at desc limit 500`, [days, lodge, who, sec]);
 
   const view = rows.map((r) => {
     let t = 'settings', text = r.summary ?? '';
@@ -104,6 +107,7 @@ export default async function Activity({ searchParams }: { searchParams: Promise
       {sp.e && <p className="err">{sp.e}</p>}
       {sp.saved && <p className="ok">Saved.</p>}
 
+      {sec && <>
       <h2>{flags.length ? `Codes with no sale: ${flags.length}` : 'Codes with no sale: none'}</h2>
       {flags.length > 0 && (
         <div className="scroll"><table>
@@ -148,12 +152,13 @@ export default async function Activity({ searchParams }: { searchParams: Promise
           {counts.length === 0 && <tr><td colSpan={4}>No routers in the panel yet.</td></tr>}
         </tbody>
       </table></div>
+      </>}
 
       <h2>Everything that happened</h2>
       <form className="row" method="get">
-        <div>{sel('who', who, [['', 'All people'], ['customer', 'Customers'], ['router', 'Router check'], ...people.map((p) => [p.id, p.name] as [string, string])])}</div>
+        <div>{sel('who', who, [['', 'All people'], ['customer', 'Customers'], ...(sec ? [['router', 'Router check']] as [string, string][] : []), ...people.map((p) => [p.id, p.name] as [string, string])])}</div>
         <div>{sel('lodge', lodge, [['', 'All lodges'], ...lodges.map((l) => [l.id, l.name] as [string, string])])}</div>
-        <div>{sel('type', type, [['', 'All types'], ...Object.entries(TYPES).map(([k, v]) => [k, v.label] as [string, string])])}</div>
+        <div>{sel('type', type, [['', 'All types'], ...Object.entries(TYPES).filter(([k]) => sec || k !== 'flag').map(([k, v]) => [k, v.label] as [string, string])])}</div>
         <div>{sel('days', String(days), [['1', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']])}</div>
         <div style={{ flex: '0 0 auto' }}><button>Show</button></div>
       </form>

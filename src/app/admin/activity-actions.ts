@@ -15,6 +15,9 @@ export async function settleFlag(form: FormData) {
   const id = str(form, 'id');
   const reason = str(form, 'reason').replace(/\s+/g, ' ').slice(0, 300);
   if (!UUID.test(id)) redirect('/admin/activity');
+  // Only someone who gets security alerts sees the code check, so only they can settle a flag.
+  const sec = await one<{ ok: boolean }>('select gets_security_alerts ok from admins where id = $1', [admin.id]);
+  if (!sec?.ok) redirect('/admin/activity');
   if (reason.length < 3) redirect('/admin/activity?e=' + encodeURIComponent('Say why it is fine, for example "hand sale, paid cash".'));
   const f = await one<{ name: string; lodge_id: string }>(
     `update code_flags set resolved_at = now(), resolved_by = $2, reason = $3 where id = $1 and resolved_at is null returning name, lodge_id`,

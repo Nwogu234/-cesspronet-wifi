@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { AdminNav, SectionTabs, type Section } from './admin-nav';
 import { TableLabels } from './table-labels';
 
-const count = async (sql: string) => (await one<{ n: number }>(sql).catch(() => null))?.n ?? 0;
+const count = async (sql: string, params: unknown[] = []) => (await one<{ n: number }>(sql, params).catch(() => null))?.n ?? 0;
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin();
@@ -19,7 +19,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     // commissions a Lord admin can act on now: past the wait, or approved and still to transfer
     isLordAdmin(admin) ? count(`select count(*)::int n from commissions where status = 'approved' or (status = 'waiting' and payable_from <= now())`) : Promise.resolve(0),
     // codes found on a router with no sale, not yet looked at
-    isLordAdmin(admin) ? count(`select count(*)::int n from code_flags where resolved_at is null`) : Promise.resolve(0),
+    isLordAdmin(admin) ? count(`select count(*)::int n from code_flags where resolved_at is null and exists (select 1 from admins where id = $1 and gets_security_alerts)`, [admin.id]) : Promise.resolve(0),
   ]);
   // Eight sections, each with a few tabs. Before this, all fifteen pages sat in the menu at once.
   const sections: Section[] = [

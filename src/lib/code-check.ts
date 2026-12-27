@@ -3,7 +3,9 @@
 // who gets security alerts. What it cannot see: who typed a code on the router (a shared router login
 // looks the same for everyone), or a code made and deleted between two full reports.
 
+import { createHash } from 'node:crypto';
 import { one } from '@/lib/db';
+import { raiseAlert } from '@/lib/alerts';
 
 type Q = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
 
@@ -74,12 +76,20 @@ export function flagSummary(lodge: string, flags: NewFlag[]): { title: string; b
   return { title: `${n} code${n === 1 ? '' : 's'} with no sale at ${lodge}`, body: lines.join('\n') };
 }
 
-/** Tells the Lord admin who gets security alerts about a batch of new flags. */
+/**
+ * Emails the people with "Security alerts" on (CLEMENCE only, her choice on 27 Dec 2026) about a batch of new
+ * flags: one alert per report, codes masked. The same list again within a day sends nothing.
+ */
 export async function alertCodeFlags(routerId: string, flags: NewFlag[]): Promise<void> {
   const r = await one<{ lodge_id: string; lodge: string }>(
     'select l.id lodge_id, l.name lodge from routers r join lodges l on l.id = r.lodge_id where r.id = $1', [routerId]);
   if (!r) return;
   const { title, body } = flagSummary(r.lodge, flags);
-  // Sending is wired to the site alerts (raiseAlert, audience 'security') once that is on main.
-  console.info('code check', title, body.split('\n').length);
+  const list = createHash('sha256').update(flags.map((f) => `${f.kind}:${f.name}`).sort().join(',')).digest('hex').slice(0, 16);
+  await raiseAlert({
+    kind: 'unpaid_code', audience: 'security', lodgeId: r.lodge_id, title, body, link: '/admin/activity',
+    // a code made on the router for a site plan, or a site code used unsold, is money not coming in: send at night too
+    urgent: flags.some((f) => f.kind === 'used_unsold' || f.site_plan),
+    dedupeKey: `unpaid:${r.lodge_id}:${new Date().toISOString().slice(0, 10)}:${list}`,
+  });
 }
