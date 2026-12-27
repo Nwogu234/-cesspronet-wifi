@@ -41,13 +41,13 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
   return (
     <>
       <h1>Users</h1>
-      <p className="muted">Everyone with a WiFi account. Search by name, phone, email or the WiFi code they are using, then tap a user to see their plans, time and data left, payments and CessPoints.</p>
+      <p className="muted">Search by name, phone, email or WiFi code.</p>
       <form className="toolbar" method="get" role="search">
         <input name="s" defaultValue={s} placeholder="Name, phone, email or code…" aria-label="Find a user" autoComplete="off" spellCheck={false} />
         <button className="sm">Search</button>
         {s && <Link href="/admin/users" className="muted">Clear</Link>}
       </form>
-      {s ? <p className="muted">{rows.length === 0 ? 'Nobody matches. Try part of the phone number, or the full WiFi code.' : `${rows.length === 40 ? 'First 40' : rows.length} match${rows.length === 1 ? '' : 'es'}`}</p>
+      {s ? <p className="muted">{rows.length === 0 ? 'Nobody found. Try part of the phone or the full code.' : `${rows.length === 40 ? 'First 40' : rows.length} match${rows.length === 1 ? '' : 'es'}`}</p>
          : <p className="muted">Online now first, then the most recent buyers.</p>}
       <div className="scroll"><table>
         <thead><tr><th>User</th><th>Phone</th><th>Plans</th><th>Last plan</th><th>Status</th></tr></thead>

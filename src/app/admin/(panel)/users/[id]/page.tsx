@@ -185,7 +185,7 @@ export default async function UserPage({ params, searchParams }: { params: Promi
             <tr><th>Phone alerts</th><td>{c.alerts_on ? `On (${c.alerts_on} device${c.alerts_on === 1 ? '' : 's'})` : 'Off'}</td></tr>
             <tr><th>Emails</th><td>{c.email_alerts ? 'Plan reminders on' : 'Plan reminders off'} · {c.email_promos ? 'offers on' : 'offers off'}</td></tr>
           </tbody></table></div>
-          <p className="muted" style={{ marginBottom: 0 }}>Forgot their password? They reset it themselves from the log-in page with &quot;Forgot password&quot;{c.email ? '' : '. This user has no email, so they need to add one first'}.</p>
+          <p className="muted" style={{ marginBottom: 0 }}>Forgot password? They use &quot;Forgot password&quot; on the log-in page{c.email ? '' : ' (needs an email first)'}.</p>
         </div>
       )}
     </>
