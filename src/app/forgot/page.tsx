@@ -12,8 +12,8 @@ export default async function Forgot({ searchParams }: { searchParams: Promise<{
     return (
       <div className="card narrow">
         <h1>Forgot your password?</h1>
-        <div className="note warn">Password reset by email is not working yet. Sorry about that.</div>
-        <p>Any code you already bought still works: type it on the WiFi login page at your lodge as usual.</p>
+        <div className="note warn">Password reset by email is not working yet.</div>
+        <p>Codes you already bought still work.</p>
         <p>Contact us and tell us the email on your account.</p>
         <ContactLinks subject="Forgot password" />
         <p><Link href="/login">Back to log in</Link></p>
@@ -25,12 +25,12 @@ export default async function Forgot({ searchParams }: { searchParams: Promise<{
       <h1>Forgot your password?</h1>
       {sent ? (
         <>
-          <div className="note ok">If there is an account with that email or phone number, we have emailed a reset link to its email address. It works for 1 hour. Check your spam folder too.</div>
+          <div className="note ok">If that account exists, we have emailed a reset link. It works for 1 hour. Check spam too.</div>
           <p><Link href="/login">Back to log in</Link></p>
         </>
       ) : (
         <>
-          <p className="muted">Enter your email, or the phone number on your account. We will email you a link to choose a new password.</p>
+          <p className="muted">We will email you a link to choose a new password.</p>
           <form action={forgotPassword}>
             <label htmlFor="who">Email or phone number</label>
             <input id="who" name="who" type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required />

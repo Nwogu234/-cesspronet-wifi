@@ -9,7 +9,7 @@ export default async function Register({ searchParams }: { searchParams: Promise
   return (
     <div className="card narrow">
       <h1>Create your account.</h1>
-      <p className="muted">Takes 20 seconds. Your codes and receipts are saved here.</p>
+      <p className="muted">Takes 20 seconds.</p>
       {sp.e && <div className="note bad">{sp.e}</div>}
       <form action={register}>
         <input type="hidden" name="next" value={next} />

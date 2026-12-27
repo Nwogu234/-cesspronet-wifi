@@ -42,8 +42,8 @@ export default async function Earn({ searchParams }: { searchParams: Promise<{ e
       {tabs}
       <section className="earn-hero cash">
         <p className="earn-k">Cesspro Ambassadors</p>
-        <h2>Know a business that needs WiFi, CCTV or solar? Get paid for the introduction.</h2>
-        <p>Share your link. When the job is done and paid for, you earn cash, sent to your bank account.</p>
+        <h2>Know someone who needs WiFi, CCTV or solar? Get paid.</h2>
+        <p>Share your link. Earn cash when the job is paid for.</p>
         {!me && <a className="btn light" href="#join">Become an ambassador</a>}
       </section>
 
@@ -52,7 +52,7 @@ export default async function Earn({ searchParams }: { searchParams: Promise<{ e
       {me && (
         <div className="card" id="mine">
           {sp.joined && <div className="note ok">Welcome. You are a Cesspro Ambassador.</div>}
-          {me.status === 'paused' && <div className="note warn">Your ambassador account is paused, so new quote requests with your code are not linked to you. Contact Cesspro if you think this is a mistake.</div>}
+          {me.status === 'paused' && <div className="note warn">Your ambassador account is paused. Contact Cesspro if this is a mistake.</div>}
           <p className="eyebrow">Your code</p>
           <div className="code sm">{me.code}</div>
           <label htmlFor="my-link">Your share link</label>
@@ -60,7 +60,6 @@ export default async function Earn({ searchParams }: { searchParams: Promise<{ e
           <p style={{ marginTop: 10 }}>
             <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer">Share on WhatsApp</a>
           </p>
-          <p className="muted">People who open your link see the Cesspro quote form with your code filled in. They can also type your code on the form themselves.</p>
           {totals && (
             <div className="grid">
               <div className="card stat"><div className="muted">Waiting</div><div className="price">{naira(totals.waiting)}</div></div>
@@ -69,7 +68,7 @@ export default async function Earn({ searchParams }: { searchParams: Promise<{ e
             </div>
           )}
           <h2>Your introductions</h2>
-          {leads.length === 0 && <div className="note">Nothing yet. Share your link with a hotel, lodge, shop, church or family that needs internet, CCTV or solar.</div>}
+          {leads.length === 0 && <div className="note">Nothing yet. Share your link to start.</div>}
           {leads.length > 0 && (
             <table><thead><tr><th>Who</th><th>Progress</th><th>Your commission</th></tr></thead><tbody>
               {leads.map((l, i) => (
@@ -84,7 +83,7 @@ export default async function Earn({ searchParams }: { searchParams: Promise<{ e
           <form action={saveBank} id="bank" style={{ marginTop: 18 }}>
             <h2>Where we pay you</h2>
             {sp.bank && <div className="note ok">Saved.</div>}
-            <p className="muted">The account name must match your name on this account. We check it before the first transfer.</p>
+            <p className="muted">The account name must match your name here.</p>
             <div className="row">
               <div><label htmlFor="b-bank">Bank</label><input id="b-bank" name="bank_name" required defaultValue={me.bank_name ?? ''} placeholder="e.g. OPay, GTBank, Access" /></div>
               <div><label htmlFor="b-num">Account number</label><input id="b-num" name="account_number" required inputMode="numeric" pattern="[0-9]{10}" maxLength={10} defaultValue={me.account_number ?? ''} /></div>
@@ -111,13 +110,13 @@ export default async function Earn({ searchParams }: { searchParams: Promise<{ e
           </div>
         ))}
       </div>
-      <p className="muted">The examples only show the scale. Cesspro quotes every job itself. Buying materials on their own, without an installation, does not earn commission yet.</p>
+      <p className="muted">Examples only. Materials bought without installation earn no commission yet.</p>
 
       <h2>How it works</h2>
       <ol className="card steps-plain">
-        <li><b>Share your link or code</b> with a hotel, lodge, school, church, shop, office or family that needs internet, CCTV or solar.</li>
-        <li><b>They ask for a quote</b> on the Cesspro site. Your code is filled in when they use your link.</li>
-        <li><b>Cesspro does the rest:</b> calls them, visits, quotes, installs and collects payment. You can follow the progress here.</li>
+        <li><b>Share your link or code</b> with anyone who needs internet, CCTV or solar.</li>
+        <li><b>They ask for a quote</b> on the Cesspro site.</li>
+        <li><b>Cesspro does the rest:</b> quotes, installs and collects payment.</li>
         <li><b>You get paid</b> by bank transfer, {WAIT_DAYS} days after the customer has paid in full.</li>
       </ol>
 
@@ -125,10 +124,10 @@ export default async function Earn({ searchParams }: { searchParams: Promise<{ e
       <ul className="card steps-plain">
         <li>An introduction belongs to the first ambassador whose code came with it, for {LEAD_DAYS} days.</li>
         <li>No commission on your own job, or on a customer Cesspro already had.</li>
-        <li>Commission is only paid on money the customer has actually paid. If they are refunded, the commission is cancelled.</li>
-        <li>Only Cesspro quotes prices. Please do not promise a price or a discount.</li>
+        <li>Commission is paid only on money the customer has paid. A refund cancels it.</li>
+        <li>Only Cesspro quotes prices. Do not promise a price or discount.</li>
         <li>Cesspro can pause an account that breaks these rules.</li>
-        <li>Commission is cash, and separate from CessPoints, which you earn when you buy WiFi plans.</li>
+        <li>Commission is cash, separate from CessPoints.</li>
       </ul>
 
       {!me && (
@@ -161,8 +160,8 @@ async function Points({ customerId, message }: { customerId: string | null; mess
     <>
       <h2>How CessPoints work</h2>
       <div className="list-group">
-        <div className="list-row"><span className="list-ico">🛒</span><span className="list-txt"><b>Buy any WiFi plan</b><small>You earn 1 point for every ₦10 of the plan price. A ₦2,500 weekly plan earns 250 points.</small></span></div>
-        <div className="list-row"><span className="list-ico">🎁</span><span className="list-txt"><b>Swap points for free WiFi</b><small>{cheapest ? `${cheapest.toLocaleString()} points gets you a free plan.` : 'Free plans appear here when Cesspro offers them.'} The code appears straight away, like a paid one.</small></span></div>
+        <div className="list-row"><span className="list-ico">🛒</span><span className="list-txt"><b>Buy any WiFi plan</b><small>1 point for every ₦10 you spend.</small></span></div>
+        <div className="list-row"><span className="list-ico">🎁</span><span className="list-txt"><b>Swap points for free WiFi</b><small>{cheapest ? `${cheapest.toLocaleString()} points gets you a free plan.` : 'Free plans appear here when Cesspro offers them.'}</small></span></div>
         <div className="list-row"><span className="list-ico">⏳</span><span className="list-txt"><b>Use them within {POINTS_DAYS} days</b><small>Each lot of points lasts {POINTS_DAYS} days from the day you earn it.</small></span></div>
       </div>
     </>
@@ -223,7 +222,7 @@ async function Points({ customerId, message }: { customerId: string | null; mess
                 </option>
               ))}
             </select>
-            <p className="muted small">A code only works at its own lodge, so pick the one where you will use it.</p>
+            <p className="muted small">Pick the lodge where you will use it.</p>
             <button style={{ width: '100%' }}>Use my points</button>
           </form>
         </>

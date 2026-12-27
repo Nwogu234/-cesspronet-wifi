@@ -55,7 +55,7 @@ export function usageShort(u: Usage): string | null {
 export function UsagePanel({ u, dark }: { u: Usage; dark?: boolean }) {
   if (u.kind === 'unknown') return u.why ? <p className={`usage-none${dark ? ' dark' : ''}`}>{u.why}</p> : null;
   if (u.kind === 'waiting') {
-    return <div className={`usage${dark ? ' dark' : ''}`}><p className="usage-state">Not started yet. Your plan time starts when you first log in with this code.</p><p className="usage-checked">Checked {ago(u.checked)}</p></div>;
+    return <div className={`usage${dark ? ' dark' : ''}`}><p className="usage-state">Not started. Time starts when you first connect.</p><p className="usage-checked">Checked {ago(u.checked)}</p></div>;
   }
   const timePct = u.totalS ? Math.min(100, (u.usedS / u.totalS) * 100) : null;
   const dataPct = u.dataTotal ? Math.min(100, ((u.dataUsed ?? 0) / u.dataTotal) * 100) : null;

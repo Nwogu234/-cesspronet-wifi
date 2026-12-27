@@ -75,7 +75,7 @@ export function PushOptIn({ publicKey, lodge, compact }: { publicKey: string; lo
       await within(save(sub, promos, lodge), 15_000);
       setState('on');
     } catch {
-      setError('Could not turn on alerts on this phone. Check you are online and that notifications are allowed for this site, then try again from My plan.');
+      setError('Could not turn on alerts. Check you are online, then try again.');
       setState('off');
     }
   }
@@ -103,13 +103,13 @@ export function PushOptIn({ publicKey, lodge, compact }: { publicKey: string; lo
         <span className="bell" aria-hidden>🔔</span>
         <div>
           <strong>{state === 'on' ? 'Alerts are on for this phone' : 'Get alerts on this phone'}</strong>
-          <div className="muted">We tell you before your plan runs out, when it ends, and when the WiFi has maintenance.</div>
+          <div className="muted">Know before your plan runs out.</div>
         </div>
       </div>
       {state === 'ios-install' && (
-        <div className="note">On iPhone: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>. Open Cesspro WiFi from your home screen and turn alerts on there.</div>
+        <div className="note">On iPhone: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>, and turn alerts on there.</div>
       )}
-      {state === 'blocked' && <div className="note warn">Alerts are blocked for this site. Allow notifications for this site in your browser settings, then reload.</div>}
+      {state === 'blocked' && <div className="note warn">Alerts are blocked. Allow notifications in your browser settings, then reload.</div>}
       {(state === 'off' || state === 'on' || state === 'working') && (
         <>
           <label className="check"><input type="checkbox" checked={promos} onChange={(e) => togglePromos(e.target.checked)} />Also send me offers and buy-again reminders</label>
