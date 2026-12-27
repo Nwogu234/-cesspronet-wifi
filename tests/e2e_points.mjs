@@ -87,6 +87,22 @@ const spends = async () => (await db.query(`select count(*)::int n, coalesce(sum
 await toCheckout(c, 'Weekly unlimited');
 ok((await text(c)).includes('Add free days') && (await c.locator('input[name=free_days][value="1"]').count()) === 1 && !(await c.locator('input[name=free_days][value="2"]').count()), 'checkout offers 1 free day with 1,000 points, not 2');
 await shot(c, 'checkout-free-days');
+// main lodge: points only work at the first lodge Ada bought at (Lospino D), unless a Lord admin sets another
+const atBgl = async () => { await c.goto(`${B}/l/bgl-old`); await c.locator('.plan-row', { hasText: 'Day plan' }).getByRole('button', { name: 'Buy' }).click(); await c.waitForURL(/\/pay\/confirm/); return c.locator('input[name=free_days]').count(); };
+ok((await atBgl()) === 0, 'no free days at a lodge that is not her main lodge');
+await c.goto(`${B}/earn`);
+ok((await text(c)).includes('Points work at Lospino D only'), 'Earn names the main lodge');
+await lord.goto(`${B}/admin/users/${adaId}?tab=points`);
+ok((await text(lord)).includes('Lospino D (first plan)'), 'admin sees the main lodge from her first plan');
+await lord.selectOption('select[name=lodge_id]', { label: 'BGL Old' }); await lord.getByRole('button', { name: 'Save main lodge' }).click(); await lord.waitForURL(/pts=Main/);
+ok((await atBgl()) > 0, 'after the admin moves her main lodge, BGL Old offers free days');
+await toCheckout(c, 'Weekly unlimited');
+ok(!(await c.locator('input[name=free_days]').count()), 'and Lospino D no longer does');
+await lord.goto(`${B}/admin/users/${adaId}?tab=points`);
+await lord.selectOption('select[name=lodge_id]', ''); await lord.getByRole('button', { name: 'Save main lodge' }).click(); await lord.waitForURL(/pts=Main/);
+ok((await db.query(`select main_lodge_id from customers where id = $1`, [adaId])).rows[0].main_lodge_id === null, 'admin set it back to the first lodge');
+await helper.goto(`${B}/admin/users/${adaId}?tab=points`);
+ok(!(await helper.getByRole('button', { name: 'Save main lodge' }).count()), 'a plain admin cannot change the main lodge');
 await checkout(c, 'Weekly unlimited', 1);
 ok((await heldCodes()) === 2, 'plan code and free-day code held while paying');
 await c.getByRole('button', { name: 'Cancel' }).click(); await c.waitForURL(/\/wifi/);
@@ -155,6 +171,22 @@ ok((await text(c)).includes('Expired, not used'), 'voucher shows as expired');
 const cron2 = await (await fetch(`${B}/api/cron/notify`, { headers: { authorization: 'Bearer e2e-cron-secret' } })).json();
 ok(cron2.vouchersExpired === 0, 'running again switches off nothing more');
 
+// 3b. one code for 2 days, when the lodge has the "2 free days" plan's codes
+await db.query(`insert into codes (lodge_id, plan_id, code, batch) select lodge_id, plan_id, 'DAYD9', batch from codes where code = 'DAYD1'`);
+const twoPlan = (await db.query(`select p.id from plans p join lodges l on l.id = p.lodge_id where l.slug = 'lospino-d' and p.voucher_days = 2`)).rows[0]?.id;
+ok(!!twoPlan, 'each lodge with a Day plan has a "2 free days" plan (not for sale)');
+await c.goto(`${B}/l/lospino-d`);
+ok(!(await text(c)).includes('2 free days'), 'the free plans are not on the lodge page');
+await db.query(`insert into codes (lodge_id, plan_id, code, batch) select lodge_id, $1, 'TWOD1', 'E2E' from plans where id = $1`, [twoPlan]);
+await lord.goto(`${B}/admin/users/${adaId}?tab=points`);
+await lord.fill('input[name=points]', '2000'); await lord.fill('input[name=note]', 'Two-day test');
+await lord.getByRole('button', { name: 'Save points' }).click(); await lord.waitForURL(/pts=/);
+await checkout(c, 'Day plan', 2);
+await c.getByRole('button', { name: 'Pay (pretend)' }).click(); await c.waitForURL(/\/pay\/callback/);
+const one2 = await db.query(`select count(*)::int n, sum(o.points_spent)::int pts, max(k.code) code from orders o join codes k on k.id = o.code_id where o.free_with = (select id from orders where reference = $1) and o.status = 'fulfilled'`, [new URL(c.url()).searchParams.get('reference')]);
+ok(one2.rows[0].n === 1 && one2.rows[0].pts === 2000 && one2.rows[0].code === 'TWOD1', 'one code, 2,000 points: ' + JSON.stringify(one2.rows[0]));
+ok((await c.locator('.ticket-code').count()) === 2 && (await text(c)).includes('2 free days') && (await text(c)).includes('Unlimited for 2 days, one code'), 'receipt: plan code plus one 2-day code');
+await shot(c, 'receipt-one-code-2-days');
 // expired points stop counting
 await db.query(`update point_lots set expires_at = now() - interval '1 minute'`);
 await c.goto(`${B}/earn`);

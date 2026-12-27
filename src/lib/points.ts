@@ -79,11 +79,38 @@ export const VOUCHER_USE_DAYS = 30;  // a voucher must be started within this ma
  * Free days a buyer can add to the plan they are buying at this lodge: the lodge's points plan (the Day plan),
  * limited by points held, codes left and the cap. Null means: do not offer it.
  */
+/** The student's main lodge: the one staff set, else the first lodge where they bought a plan. Points are only used there. */
+export async function mainLodge(customerId: string, isTest = false): Promise<{ id: string; name: string; slug: string; set_by_staff: boolean } | null> {
+  return one(
+    `select l.id, l.name, l.slug, (c.main_lodge_id is not null) set_by_staff
+       from customers c
+       join lodges l on l.id = coalesce(c.main_lodge_id,
+         (select o.lodge_id from orders o where o.customer_id = c.id and o.status = 'fulfilled' and o.amount_kobo > 0
+             and o.use_by is null and o.is_test = $2 order by o.created_at limit 1))
+      where c.id = $1`, [customerId, isTest]);
+}
+
 export async function voucherOffer(customerId: string, lodgeId: string, isTest = false): Promise<(Reward & { max_days: number }) | null> {
+  // Points are only for the main lodge; before a first plan there are no points to use anyway.
+  if ((await mainLodge(customerId, isTest))?.id !== lodgeId) return null;
   const r = (await rewards(isTest)).find((x) => x.lodge_id === lodgeId);
   if (!r) return null;
-  const max = Math.min(VOUCHER_MAX_DAYS, r.available, Math.floor((await balance(customerId, isTest)).points / r.points_cost));
+  const [multi, pts] = await Promise.all([multiDayStock(lodgeId, isTest), balance(customerId, isTest)]);
+  let max = 0;
+  for (let n = 1; n <= Math.min(VOUCHER_MAX_DAYS, Math.floor(pts.points / r.points_cost)); n++) {
+    if ((n > 1 && multi.has(n)) || r.available >= n) max = n;
+  }
   return max > 0 ? { ...r, max_days: max } : null;
+}
+
+/** The lodge's free plans of 2 or more days that have a code to give now: days -> plan id. */
+async function multiDayStock(lodgeId: string, isTest: boolean): Promise<Map<number, string>> {
+  const rows = await q<{ days: number; plan_id: string }>(
+    `select p.voucher_days days, p.id plan_id from plans p join lodges l on l.id = p.lodge_id
+      where p.lodge_id = $1 and p.voucher_days is not null and ${LODGE_ON_PANEL}
+        and exists (select 1 from codes c where c.plan_id = p.id and c.is_test = $2
+                     and (c.state = 'unused' or (c.state = 'held' and c.held_until < now())))`, [lodgeId, isTest]);
+  return new Map(rows.map((r) => [Number(r.days), r.plan_id]));
 }
 
 /**
@@ -96,10 +123,24 @@ export async function attachVoucher(paidOrderId: string, days: number, holdMinut
   const offer = await voucherOffer(paid.customer_id, paid.lodge_id, paid.is_test);
   const n = Math.min(Math.floor(days), offer?.max_days ?? 0);
   if (!offer || n < 1) return 0;
+  const newRef = () => `CP-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+  // 2 or 3 days: one code for all of them when the lodge has that free plan's codes, else one Day code per day.
+  const multi = n > 1 ? (await multiDayStock(paid.lodge_id, paid.is_test)).get(n) : undefined;
+  if (multi) {
+    const single = await tx(async (c) => {
+      const o = (await c.query<{ id: string }>(
+        `insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo, fee_kobo, points_spent, is_test, note, voucher_day, free_with)
+         values ($1,$2,$3,$4,0,0,$5,$6,$7,1,$8) returning id`,
+        [newRef(), paid.customer_id, paid.lodge_id, multi, offer.points_cost * n, paid.is_test, `CessPoints voucher, ${n} days, one code`, paidOrderId])).rows[0];
+      if (!(await c.query<{ hold_code: string | null }>('select hold_code($1, $2)', [o.id, holdMinutes])).rows[0]?.hold_code) throw new Error('sold_out');
+      return n;
+    }).catch((e) => { if ((e as Error).message === 'sold_out') return 0; throw e; });
+    if (single) return single;
+  }
   return tx(async (c) => {
     let head: string | null = null;
     for (let d = 1; d <= n; d++) {
-      const reference = `CP-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+      const reference = newRef();
       const o: { id: string } = (await c.query<{ id: string }>(
         `insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo, fee_kobo, points_spent, is_test, note, voucher_of, voucher_day, free_with)
          values ($1,$2,$3,$4,0,0,$5,$6,$7,$8,$9,$10) returning id`,
@@ -158,14 +199,14 @@ export async function settleVoucher(paidOrderId: string): Promise<{ orderId: str
 export const voucherWith = async (paidOrderId: string) =>
   (await one<{ id: string }>(`select id from orders where free_with = $1 and voucher_day = 1 and status = 'fulfilled'`, [paidOrderId]))?.id ?? null;
 
-export type VoucherDay = { order_id: string; reference: string; code: string | null; code_password: string | null; first_used_at: Date | null; ends_at: Date | null; disabled: boolean };
+export type VoucherDay = { order_id: string; reference: string; covers: number; code: string | null; code_password: string | null; first_used_at: Date | null; ends_at: Date | null; disabled: boolean };
 export type Voucher = { id: string; reference: string; lodge_name: string; lodge_slug: string; plan_name: string; created_at: Date; use_by: Date | null;
-  points: number; days: VoucherDay[]; state: 'unused' | 'running' | 'finished' | 'expired' };
+  points: number; total: number; days: VoucherDay[]; state: 'unused' | 'running' | 'finished' | 'expired' };
 
 /** A customer's CessPoints vouchers, newest first, each with its day codes in the order to use them. */
 export async function vouchers(customerId: string, isTest = false, onlyId?: string): Promise<Voucher[]> {
   const rows = await q<VoucherDay & { head: string; lodge_name: string; lodge_slug: string; plan_name: string; created_at: Date; use_by: Date | null; points_spent: number; voucher_of: string | null }>(
-    `select coalesce(o.voucher_of, o.id) head, o.id order_id, o.reference, o.voucher_of, o.created_at, o.use_by, o.points_spent,
+    `select coalesce(o.voucher_of, o.id) head, o.id order_id, o.reference, o.voucher_of, coalesce(p.voucher_days, 1)::int covers, o.created_at, o.use_by, o.points_spent,
             l.name lodge_name, l.slug lodge_slug, p.name plan_name, c.code, c.password code_password, c.first_used_at, c.ends_at,
             coalesce(c.state = 'revoked', false) disabled
        from orders o join lodges l on l.id = o.lodge_id join plans p on p.id = o.plan_id left join codes c on c.id = o.code_id
@@ -177,11 +218,12 @@ export async function vouchers(customerId: string, isTest = false, onlyId?: stri
     let v = by.get(r.head);
     if (!v) {
       v = { id: r.head, reference: r.reference, lodge_name: r.lodge_name, lodge_slug: r.lodge_slug, plan_name: r.plan_name, created_at: r.created_at,
-        use_by: r.use_by, points: 0, days: [], state: 'unused' };
+        use_by: r.use_by, points: 0, total: 0, days: [], state: 'unused' };
       by.set(r.head, v);
     }
     v.points += r.points_spent;
-    v.days.push({ order_id: r.order_id, reference: r.reference, code: r.code, code_password: r.code_password, first_used_at: r.first_used_at, ends_at: r.ends_at, disabled: r.disabled });
+    v.total += r.covers;
+    v.days.push({ order_id: r.order_id, reference: r.reference, covers: r.covers, code: r.code, code_password: r.code_password, first_used_at: r.first_used_at, ends_at: r.ends_at, disabled: r.disabled });
   }
   const now = Date.now();
   for (const v of by.values()) {

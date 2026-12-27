@@ -29,3 +29,11 @@ Approved by Clemence on 24 Dec 2026, build started 27 Dec 2026.
 ## Test
 
 `tests/e2e_points.mjs` drives both in a browser against a local database; the set-up is in its header.
+
+## Main lodge and one code for 2 or 3 days (27 Dec, PR 60)
+
+- Free days can only be added at the student's main lodge (`customers.main_lodge_id`, else the first lodge of a paid
+  plan). Points are still earned at every lodge. A Lord admin changes it on the user's Points tab.
+- Migration 0025 gives each lodge with a Day plan two free plans that are never sold (`plans.voucher_days` 2 and 3,
+  `active = false`, profiles NEW-FREE-2D / NEW-FREE-3D). A 2 or 3 day voucher takes one of their codes when the
+  lodge has one, else one Day code per day. Router steps: docs/free-day-plans-router.md.

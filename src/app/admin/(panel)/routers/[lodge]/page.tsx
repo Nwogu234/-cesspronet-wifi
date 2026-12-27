@@ -63,8 +63,8 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
                   from router_sessions where router_id = $1 order by user_name`, [r.id]),
     q<Cmd>(`select c.id, c.kind::text, c.payload, c.status::text, c.requested_at, c.done_at, c.result, coalesce(a.full_name, 'CessPoints (automatic)') by
               from router_commands c left join admins a on a.id = c.requested_by where c.router_id = $1 order by c.requested_at desc limit 50`, [r.id]),
-    q<{ id: string; name: string }>('select id, name from plans where lodge_id = $1 and active order by sort_order, name', [lodgeId]),
-  ]) : [[], [], [], await q<{ id: string; name: string }>('select id, name from plans where lodge_id = $1 and active order by sort_order, name', [lodgeId])];
+    q<{ id: string; name: string }>('select id, name from plans where lodge_id = $1 and (active or voucher_days is not null) order by sort_order, name', [lodgeId]),
+  ]) : [[], [], [], await q<{ id: string; name: string }>('select id, name from plans where lodge_id = $1 and (active or voucher_days is not null) order by sort_order, name', [lodgeId])];
   const reporting = !!r?.has_token;
   const join = owner ? await currentJoin(lodgeId) : null;
   // Add router shows while the lodge has no router on the panel, or while a join is going.

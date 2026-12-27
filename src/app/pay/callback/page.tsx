@@ -56,17 +56,17 @@ export default async function Callback({ searchParams }: { searchParams: Promise
         </section>
         {added && (
           <>
-            <h2>Your free day{added.days.length > 1 ? 's' : ''} ({added.points.toLocaleString()} CessPoints)</h2>
+            <h2>Your free day{added.total > 1 ? 's' : ''} ({added.points.toLocaleString()} CessPoints)</h2>
             {added.days.map((d, i) => (
               <section className="ticket" key={d.order_id}>
-                <div className="ticket-top"><span>{added.lodge_name}</span><span className="ticket-plan">Free day{added.days.length > 1 ? ` ${i + 1} of ${added.days.length}` : ''}</span></div>
+                <div className="ticket-top"><span>{added.lodge_name}</span><span className="ticket-plan">{d.covers > 1 ? `${d.covers} free days` : `Free day${added.days.length > 1 ? ` ${i + 1} of ${added.days.length}` : ''}`}</span></div>
                 <div className="ticket-code">{d.code}</div>
                 {d.code_password && <div className="ticket-pw">Password <b>{d.code_password}</b></div>}
                 <div className="ticket-actions"><CopyCode code={d.code!} /></div>
-                <p className="ticket-hint">Unlimited for 1 day. {added.days.length > 1 && i > 0 ? `Use when free day ${i} ends.` : 'Use it before or after your plan.'}</p>
+                <p className="ticket-hint">Unlimited for {d.covers > 1 ? `${d.covers} days, one code` : '1 day'}. {added.days.length > 1 && i > 0 ? `Use when free day ${i} ends.` : 'Use it before or after your plan.'}</p>
               </section>
             ))}
-            {added.use_by && <div className="note">Start your free day{added.days.length > 1 ? 's' : ''} by {when(added.use_by)}, or {added.days.length > 1 ? 'they stop' : 'it stops'} working. Saved under CessPoints.</div>}
+            {added.use_by && <div className="note">Start your free day{added.total > 1 ? 's' : ''} by {when(added.use_by)}, or {added.days.length > 1 ? 'they stop' : 'it stops'} working. Saved under CessPoints.</div>}
           </>
         )}
         {moreDays.map((d, i) => (

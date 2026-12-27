@@ -20,14 +20,14 @@ export default async function Confirm({ searchParams }: { searchParams: Promise<
     `select p.id, p.name, p.price_kobo, p.duration_label, p.data_label, p.speed_label, p.devices, s.available,
             l.id lodge_id, l.name lodge_name, l.slug lodge_slug, ${LODGE_ON_PANEL} on_panel
        from plans p join lodges l on l.id = p.lodge_id join ${test ? 'plan_stock_test' : 'plan_stock'} s on s.plan_id = p.id
-      where p.id = $1 and p.active and l.active`, [planId]);
+      where p.id = $1 and p.active and p.voucher_days is null and l.active`, [planId]);
   if (!p) notFound();
   const customer = await currentCustomer();
   // Same sum beginCheckout charges: plan price plus the payment fee.
   const fee = serviceFeeKobo();
   const total = p.price_kobo + fee;
   const inStock = p.on_panel && Number(p.available) > 0;
-  // CessPoints free days: offered only to a signed-in buyer with the points, at a lodge with free-day codes left.
+  // CessPoints free days: offered only to a signed-in buyer with the points, at their main lodge, while free-day codes are left.
   const offer = customer && inStock ? await voucherOffer(customer.id, p.lodge_id, test) : null;
   return (
     <>

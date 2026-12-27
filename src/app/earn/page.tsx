@@ -8,7 +8,7 @@ import { label } from '@/lib/services';
 import { joinAmbassadors, saveBank } from './actions';
 import { testMode } from '@/lib/mode';
 import { ordersForCustomer } from '@/lib/orders';
-import { balance, history, rewards, vouchers, POINTS_DAYS, VOUCHER_MAX_DAYS, VOUCHER_USE_DAYS, type Voucher } from '@/lib/points';
+import { balance, history, mainLodge, rewards, vouchers, POINTS_DAYS, VOUCHER_MAX_DAYS, VOUCHER_USE_DAYS, type Voucher } from '@/lib/points';
 
 export const metadata: Metadata = {
   title: 'Earn · CessPoints and Cesspro Ambassadors',
@@ -161,7 +161,7 @@ async function Points({ customerId, message }: { customerId: string | null; mess
       <h2>How CessPoints work</h2>
       <div className="list-group">
         <div className="list-row"><span className="list-ico">🛒</span><span className="list-txt"><b>Buy any WiFi plan</b><small>1 point for every ₦10 you spend.</small></span></div>
-        <div className="list-row"><span className="list-ico">🎁</span><span className="list-txt"><b>Add free days to your next plan</b><small>{cheapest ? `${cheapest.toLocaleString()} points = 1 free day, up to ${VOUCHER_MAX_DAYS} with one plan.` : 'Free days appear here when Cesspro offers them.'}</small></span></div>
+        <div className="list-row"><span className="list-ico">🎁</span><span className="list-txt"><b>Add free days to your next plan</b><small>{cheapest ? `${cheapest.toLocaleString()} points = 1 free day, up to ${VOUCHER_MAX_DAYS} with one plan, at your main lodge (where you bought your first plan).` : 'Free days appear here when Cesspro offers them.'}</small></span></div>
         <div className="list-row"><span className="list-ico">⏳</span><span className="list-txt"><b>Use them within {POINTS_DAYS} days</b><small>Each lot of points lasts {POINTS_DAYS} days from the day you earn it.</small></span></div>
       </div>
     </>
@@ -179,7 +179,7 @@ async function Points({ customerId, message }: { customerId: string | null; mess
       </>
     );
   }
-  const [pts, ptsHistory, mine] = await Promise.all([balance(customerId, test), history(customerId, test), vouchers(customerId, test)]);
+  const [pts, ptsHistory, mine, main] = await Promise.all([balance(customerId, test), history(customerId, test), vouchers(customerId, test), mainLodge(customerId, test)]);
   const pct = cheapest ? Math.min(100, (pts.points / cheapest) * 100) : 0;
   return (
     <>
@@ -200,7 +200,8 @@ async function Points({ customerId, message }: { customerId: string | null; mess
         <div className="card">
           <b>{pts.points >= cheapest ? 'Add free days when you buy your next plan' : 'Free days come with your next plan'}</b>
           <p className="muted small" style={{ margin: '4px 0 0' }}>{cheapest.toLocaleString()} points = 1 free day, up to {VOUCHER_MAX_DAYS} with one plan. Unlimited, 1 device. Start within {VOUCHER_USE_DAYS} days.</p>
-          {pts.points >= cheapest && <p style={{ margin: '10px 0 0' }}><Link className="btn sm" href="/wifi">Buy a plan</Link></p>}
+          {main && <p className="small main-lodge" style={{ margin: '6px 0 0' }}>Points work at <b>{main.name}</b> only.</p>}
+          {pts.points >= cheapest && <p style={{ margin: '10px 0 0' }}><Link className="btn sm" href={main ? `/l/${main.slug}` : '/wifi'}>Buy a plan</Link></p>}
         </div>
       )}
 
@@ -241,7 +242,7 @@ function VoucherRow({ v }: { v: Voucher }) {
   return (
     <details className="list-row code-row" open={v.state === 'unused'}>
       <summary>
-        <span className="list-txt"><b>{v.days.length} free day{v.days.length > 1 ? 's' : ''} · {v.lodge_name}</b>
+        <span className="list-txt"><b>{v.total} free day{v.total > 1 ? 's' : ''} · {v.lodge_name}</b>
           <small>{VOUCHER_WORDS[v.state]}{v.state === 'unused' && v.use_by ? ` · start by ${when(v.use_by)}` : ''}</small></span>
         <span className="code-row-code">{v.days[0]?.code}</span>
       </summary>

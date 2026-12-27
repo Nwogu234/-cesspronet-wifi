@@ -95,3 +95,16 @@ export async function adjustPoints(form: FormData) {
   const r = await adjust(id, pts, note, admin.id, await testMode());
   to(r === 'ok' ? 'Points updated.' : 'They do not have that many points to take away.');
 }
+
+/** Set the lodge where a student can use their CessPoints (blank = back to the first lodge they bought at). */
+export async function setMainLodge(form: FormData) {
+  await requireOwner();
+  const id = str(form, 'customer_id');
+  const lodge = str(form, 'lodge_id');
+  const to = (m: string) => redirect(UUID.test(id) ? `/admin/users/${id}?tab=points&pts=${encodeURIComponent(m)}` : '/admin/users');
+  if (!UUID.test(id) || (lodge && !UUID.test(lodge))) to('Could not change the main lodge.');
+  const r = lodge
+    ? await one('update customers set main_lodge_id = l.id from lodges l where customers.id = $1 and l.id = $2 returning customers.id', [id, lodge])
+    : await one('update customers set main_lodge_id = null where id = $1 returning id', [id]);
+  to(r ? 'Main lodge saved.' : 'Could not change the main lodge.');
+}

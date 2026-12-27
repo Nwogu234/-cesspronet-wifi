@@ -38,7 +38,7 @@ export async function beginCheckout(customer: { id: string; phone: string | null
   Promise<{ ok: true; url: string } | { ok: false; reason: 'no_plan' | 'out_of_stock' | 'payment_unavailable' | 'no_router' }> {
   const plan = await one<{ id: string; lodge_id: string; price_kobo: number; name: string; on_panel: boolean }>(
     `select p.id, p.lodge_id, p.price_kobo, p.name, ${LODGE_ON_PANEL} on_panel from plans p join lodges l on l.id = p.lodge_id
-      where p.id = $1 and p.active and l.active`, [planId]);
+      where p.id = $1 and p.active and p.voucher_days is null and l.active`, [planId]);
   if (!plan) return { ok: false, reason: 'no_plan' };
   if (!plan.on_panel) return { ok: false, reason: 'no_router' };
 
