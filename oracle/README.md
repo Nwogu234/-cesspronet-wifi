@@ -205,11 +205,17 @@ sudo wg show wg0 peers | wc -l          # still 4: the helper never changes the 
 
 ### One-time firewall steps before the first join (CLEMENCE's yes 27 Dec 09:42; Gilfoyle's ruling 27 Dec)
 
-Run each block on its own and send the output. Undo for blocks 2 to 4 is block 6.
+Run each block on its own and send the output. Undo for blocks 2 and 3 is block 6.
 
-1. Save a copy of today's rules:
+1. Save a copy of the rules running now (not the saved file), and check it holds the SSH rule:
    ```bash
-   sudo cp -a /etc/iptables/rules.v4 /root/rules.v4.before-join && sudo iptables -S INPUT && sudo iptables -S FORWARD
+   sudo sh -c 'iptables-save > /root/iptables.before-join' && sudo wc -l /root/iptables.before-join
+   sudo grep -c -- '--dport 22 -j ACCEPT' /root/iptables.before-join      # 1 or more
+   sudo iptables -S INPUT && sudo iptables -S FORWARD
+   ```
+   Then compare running and saved rules. If it does not print SAME, STOP and tell Gilfoyle: something runs unsaved.
+   ```bash
+   diff <(sudo iptables-save | grep -v '^#' | sed 's/\[[0-9]*:[0-9]*\]//') <(sudo grep -v '^#' /etc/iptables/rules.v4 | sed 's/\[[0-9]*:[0-9]*\]//') && echo SAME
    ```
 2. Routers may not reach each other through the server:
    ```bash
@@ -220,7 +226,7 @@ Run each block on its own and send the output. Undo for blocks 2 to 4 is block 6
    ```bash
    N=$(sudo iptables -L INPUT -n --line-numbers | awk '/10\.77\.0\.96\/27/ {print $1}'); echo "$N"   # must be ONE number
    sudo iptables -L INPUT -n --line-numbers | sed -n "$((N+2))p"     # shows the tcp 22 rule from 10.77.0.96/27
-   sudo iptables -D INPUT "$N" && sudo netfilter-persistent save
+   [ "$(echo "$N" | wc -w)" = 1 ] && sudo iptables -D INPUT "$N" && sudo netfilter-persistent save   # does nothing unless N is one number
    ```
    The general tcp 22 rule stays (CLEMENCE's accepted risk, 26 Dec). Closing it is lockdown.sh, with its own yes.
 4. Checks (all must hold):
@@ -243,7 +249,7 @@ Run each block on its own and send the output. Undo for blocks 2 to 4 is block 6
    ```
 6. Undo for blocks 2 and 3 (puts the saved rules back):
    ```bash
-   sudo iptables-restore < /root/rules.v4.before-join && sudo netfilter-persistent save
+   sudo sh -c 'iptables-restore < /root/iptables.before-join' && sudo netfilter-persistent save
    ```
 
 ### One-time Cloudflare record (CLEMENCE's yes; Gilfoyle's conditions)
