@@ -24,6 +24,33 @@ export const cleanCode = (raw: string | null | undefined) => (raw ?? '').toUpper
 export const activeByCode = (code: string) =>
   code.length >= 4 ? one<{ id: string; customer_id: string }>(`select id, customer_id from ambassadors where code = $1 and status = 'active'`, [code]) : Promise.resolve(null);
 
+/** Where ambassador links send people on WhatsApp: SALES_WHATSAPP, else SUPPORT_WHATSAPP, else the first support phone. */
+export function salesWhatsApp(): string {
+  const set = (process.env.SALES_WHATSAPP || process.env.SUPPORT_WHATSAPP || '').replace(/\D/g, '');
+  if (set) return set;
+  const first = (process.env.SUPPORT_PHONES ?? '07052313456').split(',')[0].replace(/\D/g, '');
+  return first.startsWith('0') && first.length === 11 ? '234' + first.slice(1) : first;
+}
+
+/** The message a customer sends from an ambassador's link. The code in it is how staff know who sent them. */
+export const whatsAppMessage = (code: string | null) =>
+  `Hi Cesspro Networks, I'd like to ask about one of your services.${code ? ` Ambassador code: ${code}` : ''}`;
+
+/** Count one opening of an ambassador's link, if the code is an active ambassador. */
+export async function countClick(code: string): Promise<boolean> {
+  const a = await activeByCode(code);
+  if (!a) return false;
+  await q(`insert into ambassador_click_days (ambassador_id, day, clicks) values ($1, (now() at time zone 'Africa/Lagos')::date, 1)
+           on conflict (ambassador_id, day) do update set clicks = ambassador_click_days.clicks + 1`, [a.id]);
+  return true;
+}
+
+/** Link openings in the last 30 days. */
+export async function clicksFor(ambassadorId: string): Promise<number> {
+  const r = await one<{ n: number }>(`select coalesce(sum(clicks), 0)::int n from ambassador_click_days where ambassador_id = $1 and day > current_date - 30`, [ambassadorId]);
+  return r?.n ?? 0;
+}
+
 /** A short code from the person's first name plus digits, e.g. CHIOMA27. Never reused. */
 export async function join(customerId: string, fullName: string): Promise<Ambassador> {
   const existing = await ambassadorFor(customerId);
@@ -54,6 +81,20 @@ export async function ambassadorForLead(code: string, phone: string, email: stri
     `select ambassador_id from service_leads where phone = $1 and created_at > now() - make_interval(days => $2) order by created_at limit 1`, [phone, LEAD_DAYS]);
   if (earlier && earlier.ambassador_id !== a.id) return null;
   return a.id;
+}
+
+/**
+ * Staff typing the code from a WhatsApp chat. Returns the ambassador's id, or why it cannot be used.
+ * The code must be an active ambassador's, and not their own number or email.
+ */
+export async function ambassadorForStaff(raw: string, phone: string, email: string | null): Promise<{ id: string } | { error: string }> {
+  const code = cleanCode(raw);
+  const a = await activeByCode(code);
+  if (!a) return { error: `No active ambassador has the code "${code || raw}".` };
+  const self = await one<{ n: number }>(
+    `select count(*)::int n from customers where id = $1 and (phone = $2 or ($3::text is not null and lower(email) = lower($3)))`, [a.customer_id, phone, email]);
+  if ((self?.n ?? 0) > 0) return { error: 'That code belongs to this same person. Ambassadors earn nothing on their own jobs.' };
+  return { id: a.id };
 }
 
 /** How a job's commission is worked out: solar jobs earn on the whole job, everything else on labour. */
