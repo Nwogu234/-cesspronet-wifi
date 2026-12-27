@@ -2,6 +2,7 @@ import 'server-only';
 import crypto from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { one, q, tx } from './db';
+import { LODGE_ON_PANEL } from './on-panel';
 
 /** CessPoints rules, approved by Clemence on 24 Dec 2026. */
 // 1 point per N10 of plan price (the service fee earns nothing).
@@ -63,13 +64,13 @@ export type Reward = { plan_id: string; lodge_id: string; lodge_name: string; lo
 /** Plans that can be taken with points, with how many codes are left. Real or test stock to match the mode. */
 export const rewards = (isTest = false) => q<Reward>(
   `select p.id plan_id, p.lodge_id, l.name lodge_name, l.slug lodge_slug, p.name plan_name, p.duration_label, p.points_cost,
-          (select count(*)::int from codes c where c.plan_id = p.id and c.is_test = $1
-              and (c.state = 'unused' or (c.state = 'held' and c.held_until < now()))) available
+          case when ${LODGE_ON_PANEL} then (select count(*)::int from codes c where c.plan_id = p.id and c.is_test = $1
+              and (c.state = 'unused' or (c.state = 'held' and c.held_until < now()))) else 0 end available
      from plans p join lodges l on l.id = p.lodge_id
     where p.active and l.active and p.points_cost is not null
     order by l.name, p.points_cost`, [isTest]);
 
-export type RedeemResult = { ok: true; reference: string; orderId: string } | { ok: false; reason: 'no_plan' | 'not_enough' | 'sold_out' };
+export type RedeemResult = { ok: true; reference: string; orderId: string } | { ok: false; reason: 'no_plan' | 'not_enough' | 'sold_out' | 'no_router' };
 
 /**
  * Swap points for a plan. In one transaction: make an order paid with points, hold a code, fulfil it with the
@@ -77,10 +78,11 @@ export type RedeemResult = { ok: true; reference: string; orderId: string } | { 
  * without a code and a code never leaves without the points.
  */
 export async function redeem(customerId: string, planId: string, isTest = false): Promise<RedeemResult> {
-  const plan = await one<{ id: string; lodge_id: string; points_cost: number }>(
-    `select p.id, p.lodge_id, p.points_cost from plans p join lodges l on l.id = p.lodge_id
+  const plan = await one<{ id: string; lodge_id: string; points_cost: number; on_panel: boolean }>(
+    `select p.id, p.lodge_id, p.points_cost, ${LODGE_ON_PANEL} on_panel from plans p join lodges l on l.id = p.lodge_id
       where p.id = $1 and p.active and l.active and p.points_cost is not null`, [planId]);
   if (!plan) return { ok: false, reason: 'no_plan' };
+  if (!plan.on_panel) return { ok: false, reason: 'no_router' };
   const reference = `CP-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
   try {
     return await tx(async (c) => {
