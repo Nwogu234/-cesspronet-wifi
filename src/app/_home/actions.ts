@@ -2,7 +2,7 @@
 import { redirect } from 'next/navigation';
 import { one, q } from '@/lib/db';
 import { normalisePhone, str } from '@/lib/format';
-import { alertAdmins } from '@/lib/notify';
+import { raiseAlert } from '@/lib/alerts';
 import { SERVICE_OPTIONS } from '@/lib/services';
 import { ambassadorForLead } from '@/lib/ambassadors';
 
@@ -32,7 +32,11 @@ export async function requestQuote(form: FormData) {
   await q(
     `insert into service_leads (name, phone, email, organisation, location, services, message, ambassador_id) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
     [name, phone, email, organisation, location, services, message, ambassador]);
-  await alertAdmins('New services quote request',
-    `${name} (${phone}${email ? ', ' + email : ''})\n${organisation ?? ''} ${location ?? ''}\nServices: ${services.join(', ') || 'not ticked'}${ambassador ? '\nSent by a Cesspro Ambassador' : ''}\n\n${message ?? ''}\n\nOpen /admin/leads to follow up.`);
+  // No name, phone, email or message in the email: those stay on the Leads page.
+  const what = services.length ? services.join(', ') : 'a message';
+  const area = (location ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  await raiseAlert({ kind: 'lead', title: `New lead: ${what}${area ? `, ${area}` : ''}`,
+    body: `A new quote request came in${ambassador ? ' (sent by a Cesspro Ambassador)' : ''}.\nWants: ${what}.${area ? `\nArea: ${area}.` : ''}`,
+    link: '/admin/leads' });
   redirect('/?sent=1#quote');
 }

@@ -36,7 +36,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       { href: '/admin/sales', label: 'Sales', badge: refunds },
     ] },
     { key: 'users', label: 'Users', icon: 'user', tabs: [{ href: '/admin/users', label: 'Users' }] },
-    { key: 'messages', label: 'Notices', icon: 'message', tabs: [{ href: '/admin/notices', label: 'Notices and alerts' }] },
+    { key: 'messages', label: 'Notices', icon: 'message', tabs: [
+      { href: '/admin/notices', label: 'Notices and alerts' },
+      { href: '/admin/alerts', label: 'Staff alerts' },
+    ] },
     { key: 'services', label: 'Services', icon: 'tools', tabs: [
       { href: '/admin/leads', label: 'Leads', badge: newLeads },
       { href: '/admin/jobs', label: 'Jobs' },

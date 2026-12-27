@@ -35,11 +35,12 @@ async function whatsappTemplate(to: string, params: string[]): Promise<Result> {
   }
 }
 
-async function email(to: string, subject: string, text: string): Promise<Result> {
+async function email(to: string | string[], subject: string, text: string): Promise<Result> {
   const k = process.env.RESEND_API_KEY;
   if (!k || !process.env.EMAIL_FROM) return { ok: false, error: 'email not configured' };
   try {
-    const res = await fetch('https://api.resend.com/emails', {
+    // RESEND_API_URL is for local tests only (a stand-in mail server); never set it on Vercel.
+    const res = await fetch(process.env.RESEND_API_URL || 'https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${k}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from: process.env.EMAIL_FROM, to, subject, text, ...(contactDetails().email ? { reply_to: contactDetails().email } : {}) }),
@@ -73,6 +74,10 @@ export async function deliverCode(o: { orderId: string; codeId: string; code: st
   }
   if (sent) await q(`update codes set state = 'delivered' where id = $1 and state = 'sold'`, [o.codeId]);
 }
+
+/** A staff email (alerts, the 7am summary). Several addresses go in one email. */
+export const sendStaffEmail = (to: string[], subject: string, text: string) => email(to, subject, text);
+export const emailConfigured = () => Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
 
 export async function alertAdmins(subject: string, text: string) {
   const jobs: Promise<unknown>[] = [];
