@@ -11,8 +11,16 @@ const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; }
 // lodge link from router login page
 await p.goto(`${B}/connect?router=PINK%20LODGE%20ROUTER`);
 ok(p.url().endsWith('/l/okc-lodge'), 'old router name leads to OKC Lodge');
-// buy without account -> login -> register
+// the lodge page goes straight to plans: plan price only, no fee text (CLEMENCE, 27 Dec)
+const lodgeText = await p.textContent('main');
+ok(!/fee/i.test(lodgeText) && !lodgeText.includes('Choose a plan') && lodgeText.includes('₦1,000'), 'lodge page: plan price only, no fee line, no heading');
+// Buy opens checkout, which lists the payment fee and the total before payment
 await p.locator('.plan-row', { hasText: '2days 6gb' }).getByRole('button', { name: 'Buy' }).click();
+await p.waitForURL(/\/pay\/confirm/);
+const sum = await p.textContent('.checkout');
+ok(sum.includes('Payment fee') && sum.includes('₦50') && sum.includes('₦1,050') && !/paystack|opay|service fee/i.test(sum), 'checkout shows Payment fee ₦50 and total ₦1,050');
+// buy without account -> register
+await p.getByRole('button', { name: 'Pay ₦1,050' }).click();
 // a new buyer is sent straight to Create account (older builds went to Log in first)
 await p.waitForURL(/\/(login|register)/);
 if (p.url().includes('/login')) await p.getByRole('link', { name: 'Create an account' }).click();
@@ -24,6 +32,7 @@ await p.waitForURL(/\/(l\/okc-lodge|pay\/fake)/);
 ok(true, 'registered and carried on with the chosen plan');
 if (!p.url().includes('/pay/fake')) {
   await p.locator('.plan-row', { hasText: '2days 6gb' }).getByRole('button', { name: 'Buy' }).click();
+  await p.getByRole('button', { name: /^Pay ₦/ }).click();
   await p.waitForURL(/\/pay\/fake/);
 }
 const ref = new URL(p.url()).searchParams.get('reference');

@@ -64,7 +64,7 @@ export default async function Callback({ searchParams }: { searchParams: Promise
           <tr><th>Lodge</th><td>{order.lodge_name}</td></tr>
           {order.points_spent > 0 ? <tr><th>Paid with</th><td>{order.points_spent.toLocaleString()} CessPoints</td></tr> : <>
           {order.fee_kobo > 0 && <><tr><th>Plan price</th><td>{naira(order.amount_kobo - order.fee_kobo)}</td></tr>
-          <tr><th>Service fee</th><td>{naira(order.fee_kobo)}</td></tr></>}
+          <tr><th>Payment fee</th><td>{naira(order.fee_kobo)}</td></tr></>}
           <tr><th>{order.fee_kobo > 0 ? 'Total paid' : 'Amount'}</th><td>{naira(order.amount_kobo)}</td></tr></>}
           <tr><th>Paid</th><td>{when(order.paid_at)}</td></tr>
           <tr><th>Reference</th><td>{order.reference}</td></tr>

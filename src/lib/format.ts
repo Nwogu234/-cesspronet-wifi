@@ -3,7 +3,7 @@ export function naira(kobo: number): string {
   return '₦' + n.toLocaleString('en-NG', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 }
 
-/** Service fee added to every plan at checkout, in kobo. SERVICE_FEE_NAIRA overrides the ₦50 default; 0 turns it off. */
+/** Payment fee added to every plan at checkout (covers Paystack's charge; shown on checkout and receipt only), in kobo. SERVICE_FEE_NAIRA overrides the ₦50 default; 0 turns it off. */
 export function serviceFeeKobo(): number {
   const raw = process.env.SERVICE_FEE_NAIRA;
   const n = raw === undefined || raw.trim() === '' ? 50 : Number(raw);

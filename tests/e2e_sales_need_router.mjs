@@ -25,6 +25,7 @@ await p.waitForURL(/\/l\/bgl-new\?e=/, { timeout: 20000 }).catch(() => {});
 ok(p.url().includes('e=no_router'), 'checkout at BGL New refused on the server: ' + p.url().replace(B, ''));
 await p.goto(`${B}/l/okc-lodge`);
 await p.getByRole('button', { name: /^Buy/ }).first().click();
+await p.getByRole('button', { name: /^Pay ₦/ }).click();
 await p.waitForLoadState('networkidle');
 ok(!p.url().includes('no_router'), 'checkout at OKC passes the router check: ' + p.url().replace(B, '').slice(0, 60));
 await browser.close();
