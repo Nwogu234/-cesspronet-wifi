@@ -13,7 +13,8 @@ each install earns Cesspro a free month. The leads land in the admin under **Ser
 - Lead names, handles and links never go in Slack or in this repo. Muse sends them straight to the site.
 - Only what the person posted in public is kept. No phone numbers unless they put one in the post.
 - Posts older than 30 days are skipped. The same post (by link) is added only once.
-- Closed leads (Not a fit, No answer) are deleted 90 days after closing (daily cron `/api/cron/notify`).
+- A lead with no change for 30 days closes by itself (To check becomes Not a fit; OK or Replied becomes No answer).
+  Closed leads are deleted 90 days after closing (daily cron `/api/cron/notify`). The Privacy page says so.
 
 ## Steps
 
@@ -53,4 +54,4 @@ A paid job from a claimed lead would use the existing ambassador commissions (10
 
 ## Test
 
-`tests/e2e_found_leads.mjs` (30 checks; needs a fresh demo DB, see the file).
+`tests/e2e_found_leads.mjs` (31 checks; needs a fresh demo DB, see the file).

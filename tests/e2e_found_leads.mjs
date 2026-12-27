@@ -117,10 +117,12 @@ if (SHOTS) {
   await ph.screenshot({ path: `${SHOTS}/4-found-online-phone.png`, fullPage: true });
 }
 
-// 90-day clean-up
+// 30-day auto-close and 90-day clean-up
 sql(`update found_leads set closed_at = now() - interval '91 days' where who = '@obi_shop'`);
+sql(`update found_leads set updated_at = now() - interval '31 days' where who = 'Chinedu Solar Hunt'`);
 r = await fetch(`${B}/api/cron/notify`, { headers: { authorization: 'Bearer localcron' } });
 ok(sql(`select count(*) from found_leads where who = '@obi_shop'`) === '0', `closed lead deleted after 90 days (cron ${r.status})`);
+if (SHOTS) ok(sql(`select status || ' ' || (closed_at is not null) from found_leads where who = 'Chinedu Solar Hunt'`) === 'not_fit true', 'untouched lead closes by itself after 30 days');
 ok(Number(sql(`select count(*) from activity_log where kind = 'lead' and summary like '%found lead%'`)) >= 3, 'Activity records found-lead steps');
 
 // a full key still works for router reads, and a new key stops the leads-only one

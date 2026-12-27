@@ -22,6 +22,7 @@ export default function Privacy() {
         <li><strong>CessPoints:</strong> the points you earn and spend.</li>
         <li><strong>Ambassadors:</strong> your ambassador code, how many times your link was opened each day (a count only), the people and jobs you brought, your commission, and the bank details you give us to pay you.</li>
         <li><strong>Quote requests:</strong> the name, phone, email, place and message you send us.</li>
+        <li><strong>Public posts:</strong> if you asked in public online for a service we offer, we may keep your name or handle, place, post and its link so we can reply once. Deleted within 90 days if nothing comes of it.</li>
         <li><strong>Notifications:</strong> if you say yes, a browser address we use to send them.</li>
         <li><strong>Sign-in safety:</strong> each sign-in try (the email or phone typed, or the address a router joins from), to stop password guessing. Deleted after a day.</li>
       </ul>
