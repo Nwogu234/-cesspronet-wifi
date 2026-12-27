@@ -13,9 +13,7 @@ type Tab = { href: string; label: string; match: (p: string) => boolean; icon: R
 
 const I = (d: React.ReactNode) => <svg className="tab-icon" viewBox="0 0 24 24" aria-hidden="true">{d}</svg>;
 const TABS: Tab[] = [
-  { href: '/wifi', label: 'Plans', match: (p) => p === '/wifi' || p.startsWith('/l/') || p.startsWith('/pay/'),
-    icon: I(<><path d="M2.5 9a14 14 0 0 1 19 0" /><path d="M5.5 12.5a9.5 9.5 0 0 1 13 0" /><path d="M8.7 16a5 5 0 0 1 6.6 0" /><circle cx="12" cy="19.3" r="1.1" fill="currentColor" stroke="none" /></>) },
-  { href: '/my-plan', label: 'My WiFi', match: (p) => p === '/my-plan',
+  { href: '/my-plan', label: 'My WiFi', match: (p) => p === '/my-plan' || p === '/wifi' || p.startsWith('/l/') || p.startsWith('/pay/'),
     icon: I(<><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v1.8a2.2 2.2 0 0 0 0 4.4v1.8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 15.5v-1.8a2.2 2.2 0 0 0 0-4.4z" /><path d="M14.5 5.5v13" strokeDasharray="1.6 2" /></>) },
   { href: '/earn', label: 'Earn', match: (p) => p === '/earn',
     icon: I(<><path d="M12 3.5l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z" /></>) },
@@ -30,11 +28,11 @@ export function AppTop({ logo, name }: { logo: string | null; name: string | nul
   return (
     <header className="app-top">
       <div className="in">
-        <Link href="/wifi" className="brand" aria-label="Cesspro WiFi home">
+        <Link href="/my-plan" className="brand" aria-label="Cesspro WiFi home">
           {logo ? <img src={`/${logo}`} alt="Cesspro Networks" /> : <><span className="dot" />Cesspro</>}
         </Link>
         <nav className="app-toptabs" aria-label="Main">
-          {TABS.slice(0, 3).map((t) => <Link key={t.href} href={t.href} className={t.match(path) ? 'on' : ''} aria-current={t.match(path) ? 'page' : undefined}>{t.label}</Link>)}
+          {TABS.slice(0, 2).map((t) => <Link key={t.href} href={t.href} className={t.match(path) ? 'on' : ''} aria-current={t.match(path) ? 'page' : undefined}>{t.label}</Link>)}
         </nav>
         <Link href="/profile" className={`app-avatar${initials ? '' : ' out'}`} aria-label={name ? `Your profile, ${name}` : 'Log in'}>
           {initials ?? <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>}
