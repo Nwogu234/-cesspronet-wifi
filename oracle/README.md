@@ -203,10 +203,68 @@ sudo wg show wg0 peers | wc -l          # still 4: the helper never changes the 
 - Nothing else opens on the server. Door rules (`iptables -S INPUT | grep cesspro-join-door`) appear only while a
   router is joining, and only for its own address and port 8099.
 
-### One-time Cloudflare record (CLEMENCE's yes; Cloudflare 2FA is already on)
+### One-time firewall steps before the first join (CLEMENCE's yes 27 Dec 09:42; Gilfoyle's ruling 27 Dec)
 
-DNS > Add record: CNAME, name `router-*`, target `<tunnel id>.cfargotunnel.com`, proxied (orange cloud). The Access
-app for `router-*.cesspronet.com` already covers every new router. The four existing `router-...` records stay.
+Run each block on its own and send the output. Undo for blocks 2 and 3 is block 6.
+
+1. Save a copy of the rules running now (not the saved file), and check it holds the SSH rule:
+   ```bash
+   sudo sh -c 'iptables-save > /root/iptables.before-join' && sudo wc -l /root/iptables.before-join
+   sudo grep -c -- '--dport 22 -j ACCEPT' /root/iptables.before-join      # 1 or more
+   sudo iptables -S INPUT && sudo iptables -S FORWARD
+   ```
+   Then compare running and saved rules. If it does not print SAME, STOP and tell Gilfoyle: something runs unsaved.
+   ```bash
+   diff <(sudo iptables-save | grep -v '^#' | sed 's/\[[0-9]*:[0-9]*\]//') <(sudo grep -v '^#' /etc/iptables/rules.v4 | sed 's/\[[0-9]*:[0-9]*\]//') && echo SAME
+   ```
+2. Routers may not reach each other through the server:
+   ```bash
+   sudo iptables -I FORWARD 1 -i wg0 -j DROP && sudo netfilter-persistent save
+   ```
+3. ONLY AFTER CLEMENCE'S YES for this step. Skip it until then. Remove the unused SSH rule for 10.77.0.96/27 (it overlaps the join pool .96-.99; no peer uses it, nobody loses
+   access). First check it shows exactly one line, then delete that line:
+   ```bash
+   N=$(sudo iptables -L INPUT -n --line-numbers | awk '/10\.77\.0\.96\/27/ {print $1}'); echo "$N"   # must be ONE number
+   sudo iptables -L INPUT -n --line-numbers | sed -n "$((N+2))p"     # shows the tcp 22 rule from 10.77.0.96/27
+   [ "$(echo "$N" | wc -w)" = 1 ] && sudo iptables -D INPUT "$N" && sudo netfilter-persistent save   # does nothing unless N is one number
+   ```
+   The general tcp 22 rule stays (CLEMENCE's accepted risk, 26 Dec). Closing it is lockdown.sh, with its own yes.
+4. Checks (all must hold):
+   ```bash
+   sudo iptables -S FORWARD | sed -n 2p        # -A FORWARD -i wg0 -j DROP
+   sudo iptables -S INPUT | grep -c 10.77.0.96  # 0 once step 3 is done (1 before)
+   sudo wg show wg0 latest-handshakes           # 4 lines, all within the last few minutes
+   ```
+   The panel shows all four lodges reporting, and CLEMENCE's router login page still opens.
+5. Join helper fix (PR 59, main c5b4a34). Check both hashes first, then install:
+   ```bash
+   cd ~/cesspronet-wifi && git fetch && git checkout c5b4a34
+   for f in oracle/cesspro-join-helper.service oracle/cesspro-xtables-lock.conf; do h=$(sha256sum $f | cut -c1-64); echo $f; echo ${h:0:32}; echo ${h:32}; done
+   #   cesspro-join-helper.service  e821d11225f852eed2a14e46f93e6d07 0c77b68278e0158cf58b957a6a5a9211
+   #   cesspro-xtables-lock.conf    b454706c23eb81eb97f20311cc372a21 d156efa2f93b08efcf06bde4e2019210
+   sudo install -m 644 oracle/cesspro-join-helper.service /etc/systemd/system/
+   sudo install -m 644 oracle/cesspro-xtables-lock.conf /etc/tmpfiles.d/ && sudo systemd-tmpfiles --create /etc/tmpfiles.d/cesspro-xtables-lock.conf
+   sudo systemctl daemon-reload && sudo systemctl start cesspro-join-helper
+   systemctl status cesspro-join-helper --no-pager | tail -3   # success, no 226/NAMESPACE
+   ```
+6. Undo for blocks 2 and 3 (puts the saved rules back):
+   ```bash
+   sudo sh -c 'iptables-restore < /root/iptables.before-join' && sudo netfilter-persistent save
+   ```
+
+### One-time Cloudflare record (CLEMENCE's yes; Gilfoyle's conditions)
+
+A wildcard in Cloudflare must be the whole first label, so `router-*` is only a literal name. Use instead:
+DNS > Add record: CNAME, name `*`, target `<tunnel id>.cfargotunnel.com`, proxied (orange cloud). Delete the literal
+`router-*` record. Names that already have a record (apex, www, mail, the four `router-...`) are not changed.
+
+- The Access app for `router-*.cesspronet.com` stays as it is.
+- The tunnel only serves `router-<slug>.cesspronet.com` names and answers 404 to anything else (make-cloudflared-config.py
+  enforces both). Never add a non-router hostname to this tunnel: under the wildcard it would be public with no Access.
+- Test from outside (phone off WiFi), and send both results to Gilfoyle:
+  `https://router-zz-test.cesspronet.com` shows the Cloudflare Access login first, and `https://zz-test.cesspronet.com`
+  gives a 404.
+- Read back MX and TXT records after the change: unchanged.
 
 ### One-time Vercel settings (Production; CLEMENCE's yes)
 
