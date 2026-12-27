@@ -20,6 +20,6 @@ export async function redeemPoints(form: FormData) {
   if (!/^[0-9a-f-]{36}$/.test(plan)) redirect('/earn');
   const r = await redeem(c.id, plan, await testMode());
   if (r.ok) redirect(`/pay/callback?reference=${encodeURIComponent(r.reference)}`);
-  const why = { no_plan: 'That reward is not offered any more.', not_enough: 'You do not have enough points for that yet.', sold_out: 'That lodge has no codes left for this plan right now. Try again later, or pick another lodge.' }[r.reason];
+  const why = { no_plan: 'That reward is not offered any more.', not_enough: 'You do not have enough points for that yet.', sold_out: 'That lodge has no codes left for this plan right now. Try again later, or pick another lodge.', no_router: 'That lodge is not connected yet. Pick another lodge.' }[r.reason];
   redirect('/earn?pts=' + encodeURIComponent(why));
 }

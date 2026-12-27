@@ -38,7 +38,7 @@ export async function LodgeTiles({ detail = false }: { detail?: boolean }) {
               ? <div className="lodge-tile-big">{r.active_sessions ?? 0}<small>online now</small></div>
               : <div className="lodge-tile-big" style={{ color: 'var(--muted)', fontSize: '1rem', padding: '7px 0 4px' }}>{!r.has_token ? 'Not on panel yet' : <NotReporting />}</div>}
             <div className="muted">
-              {r.has_token ? `Last report ${ago(r.last_seen_at)}` : 'MKController only'}
+              {r.has_token ? `Last report ${ago(r.last_seen_at)}` : 'Codes not on sale'}
               {r.failed ? <> · <span style={{ color: 'var(--bad)' }}>{r.failed} failed today</span></> : null}
             </div>
             {detail && r.has_token && (

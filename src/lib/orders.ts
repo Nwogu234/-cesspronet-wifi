@@ -4,6 +4,7 @@ import { one, q } from './db';
 import { serviceFeeKobo } from './format';
 import { alertAdmins, deliverCode } from './notify';
 import { domainAllowed, payVia, startPayment, verifyPayment } from './paystack';
+import { LODGE_ON_PANEL } from './on-panel';
 import { awardOrder } from './points';
 
 export type OrderView = {
@@ -34,11 +35,12 @@ export const ordersForCustomer = (customerId: string, isTest = false) =>
 
 /** Create the order, hold a code, and return where to send the buyer. */
 export async function beginCheckout(customer: { id: string; phone: string | null; email: string | null }, planId: string, isTest = false):
-  Promise<{ ok: true; url: string } | { ok: false; reason: 'no_plan' | 'out_of_stock' | 'payment_unavailable' }> {
-  const plan = await one<{ id: string; lodge_id: string; price_kobo: number; name: string }>(
-    `select p.id, p.lodge_id, p.price_kobo, p.name from plans p join lodges l on l.id = p.lodge_id
+  Promise<{ ok: true; url: string } | { ok: false; reason: 'no_plan' | 'out_of_stock' | 'payment_unavailable' | 'no_router' }> {
+  const plan = await one<{ id: string; lodge_id: string; price_kobo: number; name: string; on_panel: boolean }>(
+    `select p.id, p.lodge_id, p.price_kobo, p.name, ${LODGE_ON_PANEL} on_panel from plans p join lodges l on l.id = p.lodge_id
       where p.id = $1 and p.active and l.active`, [planId]);
   if (!plan) return { ok: false, reason: 'no_plan' };
+  if (!plan.on_panel) return { ok: false, reason: 'no_router' };
 
   const fee = serviceFeeKobo();
   const total = plan.price_kobo + fee;

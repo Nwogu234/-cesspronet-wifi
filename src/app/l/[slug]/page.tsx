@@ -4,6 +4,7 @@ import { one, q } from '@/lib/db';
 import { currentCustomer } from '@/lib/auth';
 import { hotspotLoginUrl, naira, serviceFeeKobo } from '@/lib/format';
 import { testMode } from '@/lib/mode';
+import { LODGE_ON_PANEL } from '@/lib/on-panel';
 import { ordersForCustomer } from '@/lib/orders';
 import { balance, rewards } from '@/lib/points';
 import { buy } from '../../actions';
@@ -14,6 +15,7 @@ const MESSAGES: Record<string, string> = {
   out_of_stock: 'Sorry, that plan just sold out at this lodge. Please pick another plan.',
   no_plan: 'That plan is no longer on sale.',
   payment_unavailable: 'We could not reach the payment service. Please try again in a minute.',
+  no_router: 'This lodge is not connected yet. Codes go on sale soon.',
 };
 
 function greeting(): string {
@@ -24,7 +26,8 @@ function greeting(): string {
 export default async function LodgePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ e?: string }> }) {
   const { slug } = await params;
   const { e } = await searchParams;
-  const lodge = await one<{ id: string; name: string; hotspot_login_url: string | null }>('select id, name, hotspot_login_url from lodges where slug = $1 and active', [slug]);
+  const lodge = await one<{ id: string; name: string; hotspot_login_url: string | null; on_panel: boolean }>(
+    `select l.id, l.name, l.hotspot_login_url, ${LODGE_ON_PANEL} on_panel from lodges l where l.slug = $1 and l.active`, [slug]);
   if (!lodge) notFound();
   const test = await testMode();
   const customer = await currentCustomer();
@@ -81,9 +84,11 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
       </div>
       <p className="pay-tip">Bank page not loading? Choose <b>Pay with Transfer</b> or <b>USSD</b>.</p>
       {plans.length === 0 && <div className="note warn">No plans are on sale here yet.</div>}
+      {plans.length > 0 && !lodge.on_panel && <div className="note warn">This lodge is not connected yet. Codes go on sale soon.</div>}
       <div className="plan-list">
         {plans.map((p) => {
-          const inStock = Number(p.available) > 0;
+          // Sold out until the lodge's router is on the panel (checkout refuses too).
+          const inStock = lodge.on_panel && Number(p.available) > 0;
           return (
             <form action={buy} className={`plan-row${inStock ? '' : ' off'}`} key={p.id}>
               <input type="hidden" name="plan" value={p.id} />
