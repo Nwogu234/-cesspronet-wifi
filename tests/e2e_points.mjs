@@ -213,10 +213,18 @@ const h = await (await browser.newContext()).newPage();
 const wa = await fetch(`${B}/r/${code.toLowerCase()}`, { redirect: 'manual' });
 const waTo = wa.headers.get('location') ?? '';
 ok(wa.status === 303 && waTo.startsWith('https://wa.me/2347052313456?text=') && decodeURIComponent(waTo).includes(`Ambassador code: ${code}`), 'link opens WhatsApp with the code in the message: ' + decodeURIComponent(waTo).slice(0, 110));
+// phones: open the WhatsApp app itself, not WhatsApp's web page
+const phoneGet = async (ua) => { const r = await fetch(`${B}/r/${code}`, { redirect: 'manual', headers: { 'user-agent': ua } }); return { status: r.status, body: await r.text() }; };
+const andr = await phoneGet('Mozilla/5.0 (Linux; Android 14; SM-A146B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36');
+ok(andr.status === 200 && andr.body.includes('intent://send?phone=2347052313456&amp;text=') && andr.body.includes('scheme=whatsapp') && andr.body.includes('browser_fallback_url=https%3A%2F%2Fwa.me') && decodeURIComponent(andr.body).includes(`Ambassador code: ${code}`), 'Android: opens the WhatsApp app, wa.me only as fallback');
+const iph = await phoneGet('Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1');
+ok(iph.status === 200 && iph.body.includes('whatsapp://send?phone=2347052313456&amp;text=') && iph.body.includes('Chat on the web') && decodeURIComponent(iph.body).includes(`Ambassador code: ${code}`), 'iPhone: opens the WhatsApp app, with a web link if it has none');
+const ig = await phoneGet('Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 360.0.0');
+ok(ig.body.includes('>Open WhatsApp</a>'), 'inside another app: an Open WhatsApp button to tap');
 const bad = await fetch(`${B}/r/NOSUCHCODE`, { redirect: 'manual' });
 ok(!decodeURIComponent(bad.headers.get('location') ?? '').includes('Ambassador code'), 'an unknown code opens WhatsApp without a code');
 const clicks = await db.query('select sum(clicks)::int n from ambassador_click_days');
-ok(clicks.rows[0].n === 1, 'one opening counted, the unknown code not counted');
+ok(clicks.rows[0].n === 4, 'every opening counted (computer, Android, iPhone, in-app), the unknown code not counted');
 // the form version, for people without WhatsApp
 await h.goto(`${B}/r/${code.toLowerCase()}?to=form`);
 ok(h.url().endsWith('/#quote') && (await h.inputValue('input[name=ref]')) === code, 'form link fills the code in on the quote form');
