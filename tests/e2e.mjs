@@ -10,7 +10,9 @@ const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; }
 
 // lodge link from router login page
 await p.goto(`${B}/connect?router=PINK%20LODGE%20ROUTER`);
-ok(p.url().endsWith('/l/okc-lodge'), 'old router name leads to OKC Lodge');
+ok(p.url().endsWith('/my-plan') && (await p.textContent('.lodge-bar')).includes('OKC Lodge'), 'old router name leads to My WiFi at OKC Lodge');
+// No Plans tab (CLEMENCE, 27 Dec): My WiFi is home and shows the lodge's plans to a guest with no plan
+ok(!(await p.locator('.app-tabs a', { hasText: 'Plans' }).count()) && (await p.locator('.plan-row').count()) > 0, 'tabs are My WiFi, Earn, Profile; plans shown on My WiFi');
 // the lodge page goes straight to plans: plan price only, no fee text (CLEMENCE, 27 Dec)
 const lodgeText = await p.textContent('main');
 ok(!/fee/i.test(lodgeText) && !lodgeText.includes('Choose a plan') && lodgeText.includes('₦1,000'), 'lodge page: plan price only, no fee line, no heading');

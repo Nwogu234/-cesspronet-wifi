@@ -1,14 +1,15 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { one, q } from '@/lib/db';
+import { one } from '@/lib/db';
 import { currentCustomer } from '@/lib/auth';
-import { hotspotLoginUrl, naira } from '@/lib/format';
+import { hotspotLoginUrl } from '@/lib/format';
 import { testMode } from '@/lib/mode';
 import { LODGE_ON_PANEL } from '@/lib/on-panel';
 import { ordersForCustomer } from '@/lib/orders';
 import { balance, rewards } from '@/lib/points';
 import { Notices } from '../../notices';
 import { InstallPrompt } from '../../pwa';
+import { LodgePlans } from '../../lodge-plans';
 import { RememberLodge } from '../../remember-lodge';
 import { LODGE_COOKIE_DAYS } from '@/lib/lodge-choice';
 
@@ -32,10 +33,6 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
   if (!lodge) notFound();
   const test = await testMode();
   const customer = await currentCustomer();
-  const plans = await q<{ id: string; name: string; price_kobo: number; duration_label: string; data_label: string | null; speed_label: string | null; devices: number; available: string }>(
-    `select p.id, p.name, p.price_kobo, p.duration_label, p.data_label, p.speed_label, p.devices, s.available
-       from plans p join ${test ? 'plan_stock_test' : 'plan_stock'} s on s.plan_id = p.id
-      where p.lodge_id = $1 and p.active order by p.sort_order, p.price_kobo`, [lodge.id]);
   const [orders, pts, offers] = customer ? await Promise.all([ordersForCustomer(customer.id, test), balance(customer.id, test), rewards(test)]) : [[], null, []];
   // The free plan to aim for: the cheapest reward at this lodge (other lodges' plans are never shown here).
   const goal = Math.min(...offers.filter((o) => o.lodge_id === lodge.id).map((o) => o.points_cost), Infinity);
@@ -67,7 +64,7 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
               <span className="quick-big">{pts.points.toLocaleString()}</span>
               {Number.isFinite(goal) ? <>
                 <span className="meter" aria-hidden="true"><i style={{ width: `${Math.min(100, (pts.points / goal) * 100)}%` }} /></span>
-                <span className="quick-s">{pts.points >= goal ? 'Enough for a free plan' : `${(goal - pts.points).toLocaleString()} to a free plan`}</span>
+                <span className="quick-s">{pts.points >= goal ? 'Free day ready' : `${(goal - pts.points).toLocaleString()} to a free day`}</span>
               </> : <span className="quick-s">1 point for every ₦10</span>}
             </Link>
           )}
@@ -78,29 +75,7 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
       <Notices lodgeIds={[lodge.id]} />
       {e && MESSAGES[e] && <div className="note bad">{MESSAGES[e]}</div>}
 
-      {plans.length === 0 && <div className="note warn">No plans are on sale here yet.</div>}
-      {plans.length > 0 && !lodge.on_panel && <div className="note warn">This lodge is not connected yet. Codes go on sale soon.</div>}
-      <div className="plan-list" id="plans">
-        {plans.map((p) => {
-          // Sold out until the lodge's router is on the panel (checkout refuses too). Buy opens checkout, which shows the fee.
-          const inStock = lodge.on_panel && Number(p.available) > 0;
-          return (
-            <form action="/pay/confirm" method="get" className={`plan-row${inStock ? '' : ' off'}`} key={p.id}>
-              <input type="hidden" name="plan" value={p.id} />
-              <div className="plan-row-main">
-                <div className="plan-row-name">{p.name}</div>
-                <div className="plan-row-specs">
-                  {[p.duration_label, p.data_label ?? 'Unlimited data', p.speed_label, `${p.devices} device${p.devices > 1 ? 's' : ''}`].filter(Boolean).join(' · ')}
-                </div>
-              </div>
-              <div className="plan-row-buy">
-                <div className="plan-row-price">{naira(p.price_kobo)}</div>
-                <button disabled={!inStock} aria-label={inStock ? `Buy ${p.name} for ${naira(p.price_kobo)}` : `${p.name} is sold out`}>{inStock ? 'Buy' : 'Sold out'}</button>
-              </div>
-            </form>
-          );
-        })}
-      </div>
+      <LodgePlans lodgeId={lodge.id} onPanel={lodge.on_panel} />
       {!customer && <p className="muted center">Every plan earns CessPoints: 1 point for each ₦10. <Link href="/earn">How points work</Link></p>}
 
       <div className="list-group">

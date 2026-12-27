@@ -175,10 +175,15 @@ export async function sendPlanReminders(): Promise<{ orders: number; sent: numbe
          join customers cu on cu.id = o.customer_id
         where o.status = 'fulfilled' and not o.is_test and p.duration_minutes is not null and o.fulfilled_at > now() - interval '120 days'
           and c.state in ('sold', 'delivered')
+          and (o.use_by is null or c.first_used_at is not null)
           and (exists (select 1 from push_subscriptions s where s.customer_id = o.customer_id)
                or ($2 and cu.email is not null and cu.email_verified_at is not null and cu.email_alerts))
           and not exists (select 1 from orders o2 where o2.customer_id = o.customer_id and o2.lodge_id = o.lodge_id
-                            and o2.status = 'fulfilled' and not o2.is_test and o2.fulfilled_at > o.fulfilled_at))
+                            and o2.status = 'fulfilled' and not o2.is_test and o2.fulfilled_at > o.fulfilled_at
+                            and o2.use_by is null)
+          -- CessPoints vouchers: they do not stop a paid plan's reminders (above), and only a voucher's last day reminds
+          and not exists (select 1 from orders o3 where o.use_by is not null and coalesce(o3.voucher_of, o3.id) = coalesce(o.voucher_of, o.id)
+                            and o3.voucher_day > o.voucher_day))
      select x.order_id, x.customer_id, x.email, x.email_alerts, x.email_promos, x.plan_name, x.lodge_name, x.slug, x.ends_at, st.stage, st.promo
        from x join st on now() >= x.ends_at + make_interval(mins => coalesce(st.from_min, -x.lead_min))
                      and now() <  x.ends_at + make_interval(mins => st.to_min)

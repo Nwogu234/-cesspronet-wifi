@@ -56,6 +56,28 @@ UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 running = True
 
+# Liveness. The main loop calls beat() at every step; a watchdog thread ends the process if no beat comes for
+# STALL_SECONDS, and systemd (Restart=always) starts it again. The longest legitimate step is one backup
+# (script up to 180 s, upload up to 120 s, age up to 120 s, a few site calls), well under the limit.
+STALL_SECONDS = 15 * 60
+ALIVE_EVERY = 10 * 60   # one "alive" line in the journal, so a quiet journal never looks like a stall
+WATCH_EVERY = 30
+last_beat = time.monotonic()
+
+
+def beat():
+    global last_beat
+    last_beat = time.monotonic()
+
+
+def watchdog():
+    while True:
+        time.sleep(WATCH_EVERY)
+        idle = time.monotonic() - last_beat
+        if idle > STALL_SECONDS:
+            log(f'stalled for {int(idle)} s: restarting')
+            os._exit(75)
+
 
 
 RID = re.compile(r'^\*[0-9A-Fa-f]{1,16}$')
@@ -388,6 +410,7 @@ def weekly_backups(site, routers):
         last_ok, last_try = s.get('ok', 0), s.get('try', 0)
         if time.time() - last_ok < BACKUP_EVERY or time.time() - last_try < BACKUP_RETRY:
             continue
+        beat()
         s['try'] = time.time()
         try:
             backup_once(site, r)
@@ -661,6 +684,7 @@ def handle_joins(site, routers, done):
         if not UUID.match(jid) or not JOIN_SLUG.match(str(j.get('slug', ''))) or not JOIN_ADDRESS.match(str(j.get('address', ''))):
             continue
         seen.add(jid)
+        beat()
         slug = j['slug']
         try:
             if st in ('failed', 'expired', 'removed'):
@@ -748,11 +772,21 @@ def main():
     done = {}  # command ids already run, so a command offered twice never runs twice
     last_full = 0.0
     joins_next = 1.0  # at once after a start, then when the site flags "j", or every minute while a join is going
+    threading.Thread(target=watchdog, daemon=True).start()
+    polls = fails = 0
+    next_alive = time.monotonic() + ALIVE_EVERY
     while running:
+        beat()
+        if time.monotonic() >= next_alive:
+            log(f'alive: {polls} site checks, {fails} failed, in the last {ALIVE_EVERY // 60} min')
+            polls = fails = 0
+            next_alive = time.monotonic() + ALIVE_EVERY
+        polls += 1
         try:
             flag = str(site_call(site, wtoken, 'GET', '/api/worker/poll', extra={'X-Cesspro-Joins': '1'}))
         except Exception as e:
             log(f'site poll failed: {type(e).__name__}')
+            fails += 1
             flag = '-'
         if 'j' in flag or (joins_next and time.time() >= joins_next):
             try:
@@ -763,6 +797,7 @@ def main():
         due = time.time() - last_full >= REPORT_EVERY
         if 'c' in flag or 'r' in flag or due:
             for r in routers:
+                beat()
                 try:
                     serve(site, r, done)
                 except Exception as e:
