@@ -10,6 +10,8 @@ import { redeemPoints } from '../my-plan/actions';
 import { testMode } from '@/lib/mode';
 import { ordersForCustomer } from '@/lib/orders';
 import { balance, history, rewards, POINTS_DAYS } from '@/lib/points';
+import { chosenLodge } from '@/lib/lodge-choice';
+import { LodgeBar } from '../remember-lodge';
 
 export const metadata: Metadata = {
   title: 'Earn · CessPoints and Cesspro Ambassadors',
@@ -155,7 +157,10 @@ export default async function Earn({ searchParams }: { searchParams: Promise<{ e
 /** The CessPoints tab: balance, progress to a free plan, swap points, and history. Moved here from My plan. */
 async function Points({ customerId, message }: { customerId: string | null; message?: string }) {
   const test = await testMode();
-  const offers = await rewards(test);
+  // Free plans for the guest's lodge only (CLEMENCE, 27 Dec). Points belong to the person, so the balance is the same everywhere.
+  const [allOffers, chosen, recent] = await Promise.all([rewards(test), chosenLodge(), customerId ? ordersForCustomer(customerId, test) : Promise.resolve([])]);
+  const lodge = chosen ?? (recent[0] ? { id: recent[0].lodge_id, name: recent[0].lodge_name, slug: recent[0].lodge_slug } : null);
+  const offers = lodge ? allOffers.filter((o) => o.lodge_id === lodge.id) : allOffers;
   const cheapest = offers.length ? Math.min(...offers.map((o) => o.points_cost)) : null;
   const howTo = (
     <>
@@ -180,10 +185,11 @@ async function Points({ customerId, message }: { customerId: string | null; mess
       </>
     );
   }
-  const [pts, ptsHistory, orders] = await Promise.all([balance(customerId, test), history(customerId, test), ordersForCustomer(customerId, test)]);
+  const [pts, ptsHistory] = await Promise.all([balance(customerId, test), history(customerId, test)]);
   const pct = cheapest ? Math.min(100, (pts.points / cheapest) * 100) : 0;
   return (
     <>
+      {lodge && <LodgeBar name={lodge.name} />}
       <section className="earn-hero" id="points">
         <p className="earn-k">Your CessPoints</p>
         <div className="earn-big">{pts.points.toLocaleString()}</div>
@@ -215,15 +221,15 @@ async function Points({ customerId, message }: { customerId: string | null; mess
         <>
           <h2>Get a free plan</h2>
           <form action={redeemPoints} className="card">
-            <label htmlFor="pts-plan" style={{ marginTop: 0 }}>Choose a plan and lodge</label>
-            <select id="pts-plan" name="plan_id" required defaultValue={(offers.find((o) => o.lodge_id === orders[0]?.lodge_id && o.available > 0 && o.points_cost <= pts.points) ?? offers.find((o) => o.available > 0 && o.points_cost <= pts.points))?.plan_id}>
+            <label htmlFor="pts-plan" style={{ marginTop: 0 }}>{lodge ? `Choose a plan at ${lodge.name}` : 'Choose a plan and lodge'}</label>
+            <select id="pts-plan" name="plan_id" required defaultValue={(offers.find((o) => o.available > 0 && o.points_cost <= pts.points))?.plan_id}>
               {offers.map((o) => (
                 <option key={o.plan_id} value={o.plan_id} disabled={o.available === 0 || o.points_cost > pts.points}>
-                  {o.lodge_name}: {o.plan_name} ({o.duration_label}) for {o.points_cost.toLocaleString()} points{o.available === 0 ? ', sold out' : ''}
+                  {lodge ? '' : `${o.lodge_name}: `}{o.plan_name} ({o.duration_label}) for {o.points_cost.toLocaleString()} points{o.available === 0 ? ', sold out' : ''}
                 </option>
               ))}
             </select>
-            <p className="muted small">Pick the lodge where you will use it.</p>
+            {!lodge && <p className="muted small">Pick the lodge where you will use it.</p>}
             <button style={{ width: '100%' }}>Use my points</button>
           </form>
         </>
