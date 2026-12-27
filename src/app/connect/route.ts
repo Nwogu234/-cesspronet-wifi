@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
     ? await one<{ slug: string }>(
         'select slug from lodges where active and (lower(router_identity) = lower($1) or slug = lower($1) or lower(name) = lower($1))', [router])
     : null;
-  const res = NextResponse.redirect(`${siteUrl()}${lodge ? `/l/${lodge.slug}` : '/wifi?choose=1'}`);
+  const res = NextResponse.redirect(`${siteUrl()}${lodge ? '/my-plan' : '/wifi?choose=1'}`);
   if (lodge) res.cookies.set(LODGE_COOKIE, lodge.slug, { path: '/', maxAge: LODGE_COOKIE_DAYS * 86400, sameSite: 'lax' });
   return res;
 }

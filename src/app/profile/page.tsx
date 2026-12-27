@@ -77,7 +77,7 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
         </form>
       </details>
 
-      {key && <><h2 className="group-title">Alerts</h2><PushOptIn publicKey={key} compact /></>}
+      {key && <><h2 className="group-title">Alerts</h2><PushOptIn publicKey={key} compact manage /></>}
 
       <h2 className="group-title">More</h2>
       <div className="list-group">
