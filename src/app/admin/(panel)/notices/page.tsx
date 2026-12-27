@@ -54,12 +54,12 @@ export default async function Notices({ searchParams }: { searchParams: Promise<
   return (
     <>
       <h1>Notices and alerts</h1>
-      <p className="muted">Tell customers about maintenance, outages and offers. A notice can show as a banner on the WiFi pages, go to their phones as a notification, or both.</p>
+      <p className="muted">Banners and phone alerts for outages and offers.</p>
       {sp.e && <div className="note bad">{sp.e}</div>}
       {sp.ok && <div className="note ok">{sp.ok}</div>}
-      {!configured && <div className="note warn">Phone notifications are not switched on yet. Banners on the site work now. To send notifications, add VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in Vercel (see the team guide).</div>}
-      {!mailOn && <div className="note warn">Emails are not switched on yet. Add RESEND_API_KEY and EMAIL_FROM in Vercel (see the team guide).</div>}
-      {(configured || mailOn) && !cronSet && <div className="note warn">Scheduled notifications and plan reminders need CRON_SECRET set in Vercel. &quot;Send now&quot; works without it.</div>}
+      {!configured && <div className="note warn">Phone alerts are off (VAPID keys missing in Vercel). Banners work.</div>}
+      {!mailOn && <div className="note warn">Emails are off (RESEND_API_KEY missing in Vercel).</div>}
+      {(configured || mailOn) && !cronSet && <div className="note warn">Scheduled alerts need CRON_SECRET in Vercel. &quot;Send now&quot; works.</div>}
 
       <div className="grid">
         <div className="card stat"><div className="muted">Phones with alerts on</div><div className="price">{Number(subs.total)}</div><div className="muted">{Number(subs.customers)} customer accounts · {Number(subs.promos)} accept offers</div></div>
@@ -98,7 +98,7 @@ export default async function Notices({ searchParams }: { searchParams: Promise<
           <div className="row" style={{ marginTop: 10 }}>
             <div><label>Send time (Nigeria time, if &quot;Send at&quot;)</label><input type="datetime-local" name="push_at" defaultValue={lagosNow(60)} /></div>
           </div>
-          <p className="muted" style={{ marginBottom: 0 }}>A lodge notice goes to phones that turned alerts on at that lodge or bought a plan there in the last 90 days. Emails go to customers who bought there (or anywhere, for all lodges) in the last 120 days. Offers go only to people who accepted offers. Every email has an unsubscribe link.</p>
+          <p className="muted" style={{ marginBottom: 0 }}>Goes to recent buyers at that lodge. Offers only go to people who said yes to offers.</p>
         </fieldset>
         <button>Save notice</button>
       </form>
@@ -109,9 +109,9 @@ export default async function Notices({ searchParams }: { searchParams: Promise<
 
       <h2 id="reminders">Plan reminders</h2>
       <form action={setReminders} className="card">
-        <p className="muted" style={{ marginTop: 0 }}>Sent by themselves to customers who turned alerts on, and by email to customers who gave an email address. A plan&apos;s time counts from when it was bought, until the routers report real usage. Buying a new plan at the same lodge stops the reminders for the old one.</p>
+        <p className="muted" style={{ marginTop: 0 }}>Sent automatically by alert and email. A new plan stops the old plan&apos;s reminders.</p>
         <label className="check"><input type="checkbox" name="plan_reminders" defaultChecked={planOn} />Plan ending soon, and plan has ended</label><br />
-        <label className="check"><input type="checkbox" name="comeback_reminders" defaultChecked={againOn} />Buy-again reminders 2 days, 1 week and 2 weeks after a plan ends (only to people who accepted offers)</label>
+        <label className="check"><input type="checkbox" name="comeback_reminders" defaultChecked={againOn} />Buy-again reminders after a plan ends (offers only)</label>
         <table style={{ marginTop: 14 }}><thead><tr><th>Reminder</th><th>Last 30 days</th></tr></thead><tbody>
           {REMINDER_STAGES.map((s) => <tr key={s.stage}><td>{s.label}</td><td>{Number(remindersBy[s.stage]?.sent ?? 0)} to phones · {Number(remindersBy[s.stage]?.emailed ?? 0)} emails</td></tr>)}
         </tbody></table>

@@ -15,7 +15,7 @@ export default async function AdminLogin({ searchParams }: { searchParams: Promi
         <label htmlFor="password">Password</label>
         <input id="password" name="password" type="password" autoComplete="current-password" required />
         <p><button>Log in</button></p>
-        <p className="muted">If a Lord admin gave your WiFi account admin access, use the same email or phone and password.</p>
+        <p className="muted">Admin access on your WiFi account? Use the same login.</p>
       </form>
     </div>
   );

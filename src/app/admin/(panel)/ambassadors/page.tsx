@@ -23,7 +23,7 @@ function BankChanged({ at }: { at: Date | null }) {
   if (!at) return null;
   const days = Math.floor((Date.now() - new Date(at).getTime()) / DAY);
   if (days >= 14) return null;
-  return <div className="note bad">Bank details were added or changed {days === 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`}. Check with the ambassador by phone before paying.</div>;
+  return <div className="note bad">Bank details changed {days === 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`}. Call the ambassador before paying.</div>;
 }
 
 const STATUS_WORDS: Record<string, string> = { waiting: 'Waiting', approved: 'Approved, to pay', paid: 'Paid', cancelled: 'Cancelled' };
@@ -63,7 +63,7 @@ export default async function Ambassadors({ searchParams }: { searchParams: Prom
 
       {tab === 'pay' && (
         <>
-          {commissions.length === 0 && <div className="note">No commissions yet. They appear when a job from an ambassador&apos;s lead is marked done and paid in full on the Jobs page, with its labour fee filled in.</div>}
+          {commissions.length === 0 && <div className="note">No commissions yet. They show when an ambassador&apos;s job is done and fully paid.</div>}
           {commissions.map((c) => {
             const ready = new Date(c.payable_from).getTime() <= now;
             return (
@@ -118,7 +118,7 @@ export default async function Ambassadors({ searchParams }: { searchParams: Prom
 
       {tab === 'people' && (
         <>
-          {people.length === 0 && <div className="note">Nobody has joined yet. Students join at /earn with their WiFi account.</div>}
+          {people.length === 0 && <div className="note">Nobody yet. Students join at /earn.</div>}
           {people.length > 0 && (
             <table><thead><tr><th>Name</th><th>Code</th><th>Leads</th><th>Won</th><th>Owed</th><th>Paid</th><th>Bank</th><th></th></tr></thead><tbody>
               {people.map((p) => (
