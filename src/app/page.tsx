@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import './_home/services.css';
 import { SERVICE_OPTIONS } from '@/lib/services';
+import { cookies } from 'next/headers';
 import { requestQuote } from './_home/actions';
+import { cleanCode, REF_COOKIE } from '@/lib/ambassadors';
 
 export const metadata: Metadata = {
   title: 'Cesspro Networks · Internet, networks, CCTV and solar',
@@ -31,6 +33,7 @@ const SERVICES = [
 export default async function Services({ searchParams }: { searchParams: Promise<{ sent?: string; e?: string }> }) {
   const sp = await searchParams;
   const c = contact();
+  const ref = cleanCode((await cookies()).get(REF_COOKIE)?.value);
   return (
     <div className="svc">
       {/* 1. Hero */}
@@ -151,6 +154,7 @@ export default async function Services({ searchParams }: { searchParams: Promise
                 {SERVICE_OPTIONS.map((o) => <label key={o}><input type="checkbox" name="services" value={o} /><span>{o}</span></label>)}
               </fieldset>
               <textarea name="message" placeholder="Tell us a little about the building and what you want done" />
+              <input name="ref" defaultValue={ref} placeholder="Ambassador code, if someone sent you (optional)" autoCapitalize="characters" maxLength={12} aria-label="Ambassador code (optional)" />
               <input name="website" tabIndex={-1} autoComplete="off" className="q-hp" aria-hidden="true" />
               <button>Request a quote</button>
             </form>

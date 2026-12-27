@@ -7,7 +7,8 @@ import { vapidPublicKey } from '@/lib/push';
 import { Notices } from '../notices';
 import { PushOptIn } from '../push-optin';
 import { one } from '@/lib/db';
-import { saveEmailPrefs } from './actions';
+import { redeemPoints, saveEmailPrefs } from './actions';
+import { balance, history, rewards, POINTS_DAYS } from '@/lib/points';
 import { changePassword, resendVerify, setEmail } from '../account-actions';
 
 function left(seconds: string | null, bytes: string | null): string | null {
@@ -17,10 +18,13 @@ function left(seconds: string | null, bytes: string | null): string | null {
   return parts.length ? parts.join(' · ') + ' left' : null;
 }
 
-export default async function MyPlan({ searchParams }: { searchParams: Promise<{ emailsaved?: string; email?: string; reset?: string; pw?: string }> }) {
+export default async function MyPlan({ searchParams }: { searchParams: Promise<{ emailsaved?: string; email?: string; reset?: string; pw?: string; pts?: string }> }) {
   const sp = await searchParams;
   const customer = await requireCustomer('/my-plan');
-  const orders = await ordersForCustomer(customer.id, await testMode());
+  const test = await testMode();
+  const orders = await ordersForCustomer(customer.id, test);
+  const [pts, ptsHistory, offers] = await Promise.all([balance(customer.id, test), history(customer.id, test), rewards(test)]);
+  const cheapest = offers.length ? Math.min(...offers.map((o) => o.points_cost)) : null;
   const key = vapidPublicKey();
   const lodgeIds = [...new Set(orders.map((o) => o.lodge_id))];
   const prefs = await one<{ email_alerts: boolean; email_promos: boolean; email_verified_at: Date | null }>('select email_alerts, email_promos, email_verified_at from customers where id = $1', [customer.id]);
@@ -30,6 +34,42 @@ export default async function MyPlan({ searchParams }: { searchParams: Promise<{
       <p className="muted">Hello {customer.full_name}. These are the WiFi codes you have bought.</p>
       <Notices lodgeIds={lodgeIds} />
       {key && <PushOptIn publicKey={key} lodge={orders[0]?.lodge_slug} />}
+      <div className="card" id="points">
+        <p className="eyebrow">CessPoints</p>
+        <div className="price" style={{ fontVariantNumeric: 'tabular-nums' }}>{pts.points.toLocaleString()} points</div>
+        <p className="muted" style={{ marginTop: 4 }}>
+          Every plan you buy earns 1 point for each ₦10 of its price. Points last {POINTS_DAYS} days.
+          {pts.next_expiry && <> Your next {pts.next_expiry_points.toLocaleString()} points run out on {when(pts.next_expiry)}.</>}
+        </p>
+        {sp.pts && <div className="note warn">{sp.pts}</div>}
+        {cheapest !== null && pts.points < cheapest && (
+          <p style={{ margin: '8px 0 0' }}>{(cheapest - pts.points).toLocaleString()} more points to a free day. That is about {naira((cheapest - pts.points) * 1000)} of plans.</p>
+        )}
+        {cheapest !== null && pts.points >= cheapest && (
+          <form action={redeemPoints} className="row" style={{ marginTop: 10, alignItems: 'end' }}>
+            <div>
+              <label htmlFor="pts-plan">Get a free plan</label>
+              <select id="pts-plan" name="plan_id" required defaultValue={offers.find((o) => o.lodge_id === orders[0]?.lodge_id && o.available > 0 && o.points_cost <= pts.points)?.plan_id}>
+                {offers.map((o) => (
+                  <option key={o.plan_id} value={o.plan_id} disabled={o.available === 0 || o.points_cost > pts.points}>
+                    {o.lodge_name}: {o.plan_name} ({o.duration_label}) for {o.points_cost.toLocaleString()} points{o.available === 0 ? ', sold out' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div style={{ flex: '0 0 auto' }}><button>Use my points</button></div>
+          </form>
+        )}
+        {cheapest !== null && pts.points >= cheapest && <p className="muted" style={{ fontSize: 14 }}>Pick the lodge where you will use it: a code only works at its own lodge.</p>}
+        {ptsHistory.length > 0 && (
+          <details style={{ marginTop: 10 }}>
+            <summary className="muted">Points history</summary>
+            <table><tbody>{ptsHistory.map((h, i) => (
+              <tr key={i}><td>{h.what}<br /><span className="muted">{when(h.at)}</span></td><td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{h.points > 0 ? '+' : ''}{h.points.toLocaleString()}</td></tr>
+            ))}</tbody></table>
+          </details>
+        )}
+      </div>
       {orders.length === 0 && <div className="card">You have not bought a plan yet. <Link href="/wifi">Buy a plan</Link></div>}
       {orders.map((o) => {
         const live = left(o.time_left_seconds, o.data_left_bytes);
@@ -47,7 +87,7 @@ export default async function MyPlan({ searchParams }: { searchParams: Promise<{
             )}
             <div className="muted">
               Plan allowance: {o.duration_label}{o.data_label ? `, ${o.data_label}` : ''}{o.speed_label ? `, ${o.speed_label}` : ''}, {o.devices} device{o.devices > 1 ? 's' : ''}
-              <br />Bought {when(o.paid_at ?? o.created_at)} · {naira(o.amount_kobo)} · Ref {o.reference}
+              <br />{o.points_spent > 0 ? <>Got {when(o.paid_at ?? o.created_at)} for {o.points_spent.toLocaleString()} CessPoints</> : <>Bought {when(o.paid_at ?? o.created_at)} · {naira(o.amount_kobo)}</>} · Ref {o.reference}
               {live && <><br /><strong>{live}</strong> (checked {when(o.last_synced_at)})</>}
             </div>
           </div>
