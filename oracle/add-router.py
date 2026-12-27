@@ -93,12 +93,12 @@ def main():
     if len(sys.argv) == 3 and sys.argv[1] == '--set-password':
         return set_password(sys.argv[2])
     if len(sys.argv) != 5:
-        fail('usage: add-router.py "<name>" <10.77.0.11-19> <cert.pem> <cert sha256>')
+        fail('usage: add-router.py "<name>" <10.77.0.11-99> <cert.pem> <cert sha256>')
     name, address, pem_path, expect = sys.argv[1:]
     if not re.match(r'^[A-Za-z0-9 _-]{1,40}$', name):
         fail('name: letters, digits, spaces, - and _ only')
-    if not re.match(r'^10\.77\.0\.1[1-9]$', address):
-        fail('address must be 10.77.0.11-19 (routers only)')
+    if not re.match(r'^10\.77\.0\.(1[1-9]|[2-9][0-9])$', address):
+        fail('address must be 10.77.0.11-99 (routers only)')
     expect = expect.replace(':', '').lower()
     if not re.match(r'^[0-9a-f]{64}$', expect):
         fail('the sha256 does not look like 64 hex characters')

@@ -1,0 +1,159 @@
+# Cesspro join file: adds this NEW lodge router to the panel by itself. RouterOS 7.25 (7.13 or later), hEX.
+# Made by the panel (Admin > Routers > the lodge > Add router). Works once, within 60 minutes.
+#
+# Use: drag this file into Files on the new router, open Terminal, type  /import cesspro-join.rsc
+# Then check the serial number in the panel against the sticker on the router, and tap Confirm.
+#
+# Only the five lines that start with ":local" right after the "{" below are filled in by the panel. Everything else
+# is byte for byte routeros/cesspro-join.rsc at the reviewed commit (the panel shows its sha256).
+#
+# What it does (adds only; it edits no hotspot, profile, code, existing user, script or rule):
+#   1. Stops at once if this router already has any cesspro part (it is not for the four routers set up by hand),
+#      or if www-ssl is already switched on (this file would take it over).
+#   2. Makes the API password from a throwaway WireGuard private key (256 bits from the router's secure random
+#      source), then removes that interface. The password is never printed, logged or saved in a file.
+#   3. The same tunnel, firewall, certificate, www-ssl and API user steps as cesspro-tunnel.rsc.
+#   4. Installs the fail-safe agent (the same lines as cesspro-agent.rsc). It holds no key until after Confirm.
+#   5. Calls the panel once with the join code (certificate checked), sending only public facts: the WireGuard
+#      public key, the API certificate fingerprint, serial number, board, identity and RouterOS version.
+#   6. Waits for the tunnel, then hands the API password to the Oracle worker inside the tunnel only.
+#   7. Deletes this file. On any failure after step 1 it removes everything it added, so a new file can start clean.
+{
+:local site "@SITE@"
+:local code "@CODE@"
+:local me "@ADDRESS@"
+:local server "@SERVER@"
+:local serverKey "@SERVER_KEY@"
+
+# 1. Nothing cesspro may be here already. Stop without touching anything if it is.
+:if ([:len [/interface wireguard find where (name="wg-cesspro" || name="cesspro-pwgen")]] > 0 || [:len [/certificate find where name~"^cesspro-"]] > 0 || [:len [/user find where name="cesspro-api"]] > 0 || [:len [/user group find where name="cesspro-api"]] > 0 || [:len [/system script find where name~"^cesspro-(poll|report|key)\$"]] > 0 || [:len [/ip firewall filter find where comment~"^cesspro "]] > 0) do={ :put "STOPPED: this router already has cesspro parts. Nothing was changed. This file is only for a new router."; :error "cesspro: already set up" }
+:if ([:len [/interface wireguard find where listen-port=13231 || listen-port=13299]] > 0) do={ :put "STOPPED: a WireGuard port cesspro needs is in use. Nothing was changed."; :error "cesspro: port in use" }
+# www-ssl must be off: this file takes it over for the tunnel, and its clean-up turns it off again.
+:if (![/ip service get www-ssl disabled]) do={ :put "STOPPED: www-ssl (WebFig over HTTPS) is in use on this router. Nothing was changed. Ask CLEMENCE."; :error "cesspro: www-ssl in use" }
+
+:local step "starting"
+:local pw ""
+:local joined false
+:do {
+  # 2. API password from a throwaway WireGuard key. Fixed name, no peers, its own unused port, disabled, removed at once.
+  :set step "making the API password"
+  /interface wireguard add name=cesspro-pwgen listen-port=13299 disabled=yes comment="cesspro join: throwaway, removed at once"
+  :local k [/interface wireguard get [find where name="cesspro-pwgen"] private-key]
+  /interface wireguard remove [find where name="cesspro-pwgen"]
+  :for i from=0 to=([:len $k] - 1) do={
+    :local ch [:pick $k $i]
+    :if ($ch ~ "^[A-Za-z0-9]\$") do={ :set pw ($pw . $ch) }
+  }
+  :set k ""
+  :if ([:len $pw] < 32) do={ :error "cesspro: password too short" }
+
+  # 3. Tunnel, firewall, certificate, www-ssl, API user (as cesspro-tunnel.rsc).
+  :set step "making the tunnel"
+  /interface wireguard add name=wg-cesspro listen-port=13231 comment="cesspro tunnel"
+  /interface wireguard peers add interface=wg-cesspro public-key=$serverKey endpoint-address=$server endpoint-port=51820 \
+    allowed-address=10.77.0.0/24 persistent-keepalive=25s comment="cesspro oracle"
+  /ip address add address=($me . "/24") interface=wg-cesspro comment="cesspro tunnel"
+
+  :set step "adding the firewall rules"
+  :local first [/ip firewall filter find where chain=input dynamic=no]
+  :if ([:len $first] > 0) do={
+    /ip firewall filter add chain=input in-interface=wg-cesspro action=drop comment="cesspro tunnel: nothing else" place-before=($first->0)
+  } else={ /ip firewall filter add chain=input in-interface=wg-cesspro action=drop comment="cesspro tunnel: nothing else" }
+  :local drop [/ip firewall filter find where comment="cesspro tunnel: nothing else"]
+  /ip firewall filter add chain=input in-interface=wg-cesspro src-address=10.77.0.1 protocol=tcp dst-port=8443 action=accept place-before=($drop->0) comment="cesspro worker API"
+  :local fwd [/ip firewall filter find where chain=forward dynamic=no]
+  :if ([:len $fwd] > 0) do={
+    /ip firewall filter add chain=forward in-interface=wg-cesspro action=drop comment="cesspro tunnel: no forwarding" place-before=($fwd->0)
+  } else={ /ip firewall filter add chain=forward in-interface=wg-cesspro action=drop comment="cesspro tunnel: no forwarding" }
+  :set fwd [/ip firewall filter find where chain=forward dynamic=no]
+  /ip firewall filter add chain=forward out-interface=wg-cesspro action=drop comment="cesspro tunnel: no forwarding" place-before=($fwd->0)
+  :if ([:len [/ip firewall filter find where comment="cesspro tunnel: nothing else"]] != 1) do={ :error "cesspro: input drop rule missing" }
+  :if ([:len [/ip firewall filter find where comment="cesspro tunnel: no forwarding"]] != 2) do={ :error "cesspro: forward drop rules missing" }
+
+  :set step "making the certificate"
+  /certificate add name=cesspro-ca common-name=("cesspro-ca-" . $me) key-usage=key-cert-sign,crl-sign days-valid=3650
+  /certificate sign cesspro-ca
+  :local n 0
+  :while ([:len [/certificate find where name="cesspro-ca" private-key=yes]] = 0 && $n < 30) do={ :delay 1s; :set n ($n + 1) }
+  :if ([:len [/certificate find where name="cesspro-ca" private-key=yes]] = 0) do={ :error "cesspro: local CA was not signed" }
+  /certificate add name=cesspro-api common-name=$me subject-alt-name=("IP:" . $me) key-usage=digital-signature,key-encipherment,tls-server days-valid=3650
+  /certificate sign cesspro-api ca=cesspro-ca
+  :set n 0
+  :while ([:len [/certificate find where name="cesspro-api" private-key=yes]] = 0 && $n < 30) do={ :delay 1s; :set n ($n + 1) }
+  :if ([:len [/certificate find where name="cesspro-api" private-key=yes]] = 0) do={ :error "cesspro: API certificate was not signed" }
+
+  :set step "opening the API to the tunnel only"
+  /ip service set www-ssl certificate=cesspro-api available-from=10.77.0.0/24 port=8443 disabled=no
+  :if ([/ip service get www-ssl disabled] || [:tostr [/ip service get www-ssl available-from]] != "10.77.0.0/24") do={ :error "cesspro: www-ssl is not limited to the tunnel" }
+
+  :set step "making the API user"
+  /user group add name=cesspro-api policy=read,write,api,rest-api comment="cesspro worker"
+  /user add name=cesspro-api group=cesspro-api address=10.77.0.1/32 password=$pw comment="cesspro worker, from the Oracle server only"
+  :if ([:tostr [/user get cesspro-api address]] != "10.77.0.1/32") do={ :error "cesspro: API user is not limited to the Oracle server" }
+
+  # 4. Fail-safe agent (generated from cesspro-agent.rsc; holds no key).
+  :set step "installing the fail-safe agent"
+#@AGENT@
+
+  # 5. Call the panel once. Public facts only; the certificate of the site is checked.
+  :set step "calling the panel"
+  :local serial ""
+  :do { :set serial [/system routerboard get serial-number] } on-error={}
+  :local res [/system resource get]
+  :local facts [:serialize to=json value={"wg"=[/interface wireguard get wg-cesspro public-key]; "cert"=[/certificate get cesspro-api fingerprint]; "serial"=$serial; "board"=($res->"board-name"); "identity"=[/system identity get name]; "version"=($res->"version")}]
+  :local answer ([/tool fetch url=($site . "/api/router/join") http-method=post http-header-field=("Authorization: Bearer " . $code . ",Content-Type: application/json") http-data=$facts check-certificate=yes output=user as-value]->"data")
+  :if ($answer != "ok") do={ :error "cesspro: the panel did not accept the join" }
+  :set joined true
+  :put ("The panel has this router. Serial number: " . $serial . ". Waiting for the tunnel (up to 5 minutes)...")
+
+  # 6. Wait for the tunnel, then hand the API password to the worker, inside the tunnel only.
+  :set step "waiting for the tunnel"
+  :local up false
+  :set n 0
+  :while (!$up && $n < 60) do={
+    :local hs [/interface wireguard peers get [find where comment="cesspro oracle"] last-handshake]
+    :if ([:len $hs] > 0) do={ :if ([:totime $hs] < 2m) do={ :set up true } }
+    :if (!$up) do={ :delay 5s; :set n ($n + 1) }
+  }
+  :if (!$up) do={ :error "cesspro: the tunnel did not come up" }
+
+  :set step "handing over the API password"
+  # Replies from the worker's join door only, and only for this one step.
+  /ip firewall filter add chain=input in-interface=wg-cesspro src-address=10.77.0.1 protocol=tcp src-port=8099 connection-state=established,related action=accept place-before=([/ip firewall filter find where comment="cesspro tunnel: nothing else"]->0) comment="cesspro join: door reply"
+  :local sent false
+  :set n 0
+  :while (!$sent && $n < 24) do={
+    :do {
+      :if (([/tool fetch url="http://10.77.0.1:8099/j" http-method=post http-data=$pw output=user as-value]->"data") = "ok") do={ :set sent true }
+    } on-error={}
+    :if (!$sent) do={ :delay 5s; :set n ($n + 1) }
+  }
+  /ip firewall filter remove [find where comment="cesspro join: door reply"]
+  :set pw ""
+  :if (!$sent) do={ :error "cesspro: the worker did not take the API password" }
+  :put ""
+  :put "JOINED. Now open the panel, check the serial number against the sticker on this router, and tap Confirm."
+  :put "Then test a guest login."
+} on-error={
+  :set pw ""
+  :put ("STOPPED while " . $step . ". Removing what this file added...")
+  /interface wireguard remove [find where name="cesspro-pwgen"]
+  /ip firewall filter remove [find where comment="cesspro join: door reply"]
+  /system scheduler remove [find where name~"^cesspro-(poll|report)\$"]
+  /system script remove [find where name~"^cesspro-(poll|report|key)\$"]
+  /user remove [find where name="cesspro-api"]
+  /user group remove [find where name="cesspro-api"]
+  :if ([/ip service get www-ssl certificate] = "cesspro-api") do={ /ip service set www-ssl disabled=yes certificate=none }
+  /certificate remove [find where name="cesspro-api"]
+  /certificate remove [find where name="cesspro-ca"]
+  /ip firewall filter remove [find where comment="cesspro worker API"]
+  /ip firewall filter remove [find where comment="cesspro tunnel: nothing else"]
+  /ip firewall filter remove [find where comment="cesspro tunnel: no forwarding"]
+  /ip address remove [find where comment="cesspro tunnel"]
+  /interface wireguard peers remove [find where comment="cesspro oracle"]
+  /interface wireguard remove [find where name="wg-cesspro"]
+  :put ("cesspro parts left (all must be 0): wg " . [:len [/interface wireguard find where (name="wg-cesspro" || name="cesspro-pwgen")]] . ", rules " . [:len [/ip firewall filter find where comment~"^cesspro "]] . ", certs " . [:len [/certificate find where name~"^cesspro-"]] . ", user " . [:len [/user find where name="cesspro-api"]] . ", scripts " . [:len [/system script find where name~"^cesspro-(poll|report|key)\$"]])
+  :if ($joined) do={ :put "The join code is now used up. In the panel, tap Start again for a new file." } else={ :put "Nothing is left on the router. You can import a new file from the panel." }
+}
+/file remove [find where name="cesspro-join.rsc"]
+}

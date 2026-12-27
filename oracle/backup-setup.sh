@@ -11,7 +11,7 @@ set -euo pipefail
 BASTION="${1:-}"; SLUG="${2:-}"; IP="${3:-}"; SHA1="${4:-}"
 [[ "$BASTION" =~ ^(10|172|192)\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$ ]] || { echo "first: the Bastion subnet CIDR (private)"; exit 1; }
 [[ "$SLUG" =~ ^[a-z0-9-]{1,40}$ ]] || { echo "second: a short lodge name such as lospino-d"; exit 1; }
-[[ "$IP" =~ ^10\.77\.0\.1[1-9]$ ]] || { echo "third: the router's tunnel address, 10.77.0.11 to 10.77.0.19"; exit 1; }
+[[ "$IP" =~ ^10\.77\.0\.(1[1-9]|[2-9][0-9])$ ]] || { echo "third: the router's tunnel address, 10.77.0.11 to 10.77.0.99"; exit 1; }
 [ -z "$SHA1" ] || [ "$SHA1" = "--sha1" ] || { echo "fourth (optional): --sha1"; exit 1; }
 # This limits the admin's SSH login to the Bastion subnet, so it locks access: Clemence's yes first, and it only
 # runs from a session that already comes in through the Bastion (otherwise it could shut the admin out).

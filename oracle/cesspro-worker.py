@@ -18,6 +18,7 @@ Rules:
 import base64
 import hashlib
 import http.client
+import http.server
 import json
 import os
 import re
@@ -25,6 +26,8 @@ import signal
 import subprocess
 import ssl
 import sys
+import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -437,6 +440,300 @@ def serve(site, router, done):
         log(f'{router.name}: key push failed: {reason}')
 
 
+# ------------------------------------------------------------------ router joins (docs/router-join-design.md)
+#
+# A new router calls the site once with its join code. The site hands the join to us; we ask the root helper
+# (cesspro-join-helper.py) for its tunnel peer and door rule through non-secret request files, take the router's API
+# password at the join door (inside the tunnel only), and check its certificate against the fingerprint it gave the
+# site. Before a Lord admin confirms, we never serve, poll or push to it. After Confirm the site hands us its router
+# key once; we save the router to our own state folder, serve it, push the key and report "joined".
+
+JOINS = '/var/lib/cesspro/joins'            # our request files for the root helper (non-secret)
+JOINS_DONE = '/var/lib/cesspro/joins-done'  # the helper's answers (root-owned, readable)
+ROUTERS_DIR = '/var/lib/cesspro/state/routers'  # routers that joined this way: secrets, mode 600, ours only
+DOOR = ('10.77.0.1', 8099)
+DOOR_MINUTES = 15
+JOIN_ADDRESS = re.compile(r'^10\.77\.0\.(1[5-9]|[2-9][0-9])$')
+JOIN_SLUG = re.compile(r'^[a-z0-9][a-z0-9-]{0,39}$')
+WG_PUB = re.compile(r'^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$')
+PASSWORD = re.compile(r'^[A-Za-z0-9]{32,64}$')
+LODGE_NAME = re.compile(r'^[A-Za-z0-9 _-]{1,40}$')
+
+pending_lock = threading.Lock()
+pending = {}  # join id -> {'address', 'slug', 'name', 'cert_sha256', 'door_until', 'password', 'pem', 'token', 'ready'}
+
+
+def write_private(folder, name, text):
+    """Atomic write, mode 600. Temp files start with "." so the helper never reads a half-written one."""
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix='.' + name + '.')
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, os.path.join(folder, name))
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def remove_file(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def helper_answer(slug):
+    try:
+        with open(os.path.join(JOINS_DONE, slug + '.json'), encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def ask_peer(j, door, remove=False):
+    want = json.dumps({'slug': j['slug'], 'address': j['address'], 'public_key': j['wg_public_key'],
+                       'door': bool(door), 'remove': bool(remove)}) + '\n'
+    path = os.path.join(JOINS, j['slug'] + '.peer')
+    try:
+        with open(path, encoding='utf-8') as f:
+            if f.read() == want:
+                return
+    except OSError:
+        pass
+    write_private(JOINS, j['slug'] + '.peer', want)
+
+
+class Door(http.server.BaseHTTPRequestHandler):
+    """The join door: one POST per joining router, from its own tunnel address, while its join is open."""
+    server_version = 'cesspro'
+    sys_version = ''
+
+    def log_message(self, *args):  # never log a request: its body is a password
+        pass
+
+    def answer(self, code, text):
+        body = text.encode()
+        self.send_response(code)
+        self.send_header('Content-Type', 'text/plain')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Connection', 'close')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        ip = self.client_address[0]
+        try:
+            n = int(self.headers.get('Content-Length') or '0')
+        except ValueError:
+            n = -1
+        if self.path != '/j' or not 0 < n <= 256:
+            return self.answer(400, 'no')
+        body = self.rfile.read(n).decode('ascii', 'replace').strip()
+        with pending_lock:
+            match = [p for p in pending.values() if p['address'] == ip and p['door_until'] > time.time()]
+            if len(match) != 1:
+                return self.answer(403, 'no')
+            if match[0]['password']:
+                return self.answer(409, 'already')
+            if not PASSWORD.fullmatch(body):
+                return self.answer(400, 'no')
+            match[0]['password'] = body
+        self.answer(200, 'ok')
+
+    def do_GET(self):
+        self.answer(405, 'no')
+
+
+door_server = None
+
+
+def door(open_it):
+    """Listen on the tunnel address only while some join waits for its password."""
+    global door_server
+    if open_it and door_server is None:
+        try:
+            srv = http.server.HTTPServer(DOOR, Door)
+        except OSError as e:
+            log(f'join door could not open: {type(e).__name__}')
+            return
+        srv.timeout = 5
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        door_server = srv
+        log('join door open')
+    elif not open_it and door_server is not None:
+        door_server.shutdown()
+        door_server.server_close()
+        door_server = None
+        log('join door closed')
+
+
+def router_cert(address, port=8443):
+    """The router's certificate over the tunnel (TLS handshake only, no request), as PEM."""
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE  # not trusted for anything here: it is only compared with the fingerprint below
+    import socket
+    with socket.create_connection((address, port), timeout=TIMEOUT) as raw:
+        with ctx.wrap_socket(raw) as tls:
+            der = tls.getpeercert(binary_form=True)
+    return der
+
+
+def load_joined():
+    """Routers that joined with a join file (our state folder, one file each)."""
+    out = []
+    try:
+        names = sorted(os.listdir(ROUTERS_DIR))
+    except FileNotFoundError:
+        return out
+    for n in names:
+        if not re.match(r'^[a-z0-9-]{1,40}\.json$', n):
+            continue
+        try:
+            with open(os.path.join(ROUTERS_DIR, n), encoding='utf-8') as f:
+                c = json.load(f)
+            r = Router(c)
+            r.join_slug = n[:-5]
+            out.append(r)
+        except Exception as e:
+            log(f'joined router {n}: not loaded: {type(e).__name__}')
+    return out
+
+
+def join_step(site, jid, step, error=None):
+    body = {'step': step}
+    if error:
+        body['error'] = str(error)[:200]
+    try:
+        site_call(site, WORKER_TOKEN, 'POST', '/api/worker/joins/' + jid, body)
+    except Exception as e:
+        log(f'join {jid[:8]}: could not report {step}: {type(e).__name__}')
+
+
+def finish_join(site, j, p, routers, done):
+    """After Confirm: save, serve, push the key, then say joined. Returns True when done."""
+    cfg = {
+        'name': p['name'], 'address': j['address'], 'port': 8443, 'api_user': 'cesspro-api',
+        'api_password': p['password'], 'router_token': p['token'],
+        'cert_sha256': j['cert_sha256'], 'cert_pem': p['pem'],
+    }
+    router = Router(cfg)
+    router.join_slug = j['slug']
+    router.rest('GET', '/system/identity')  # the password works and the pin holds, before anything is saved
+    write_private(ROUTERS_DIR, j['slug'] + '.json', json.dumps(cfg))
+    write_private(JOINS, j['slug'] + '.host', json.dumps({'slug': j['slug'], 'address': j['address'], 'cert_pem': p['pem']}) + '\n')
+    ask_peer(j, door=False)
+    routers[:] = [r for r in routers if getattr(r, 'join_slug', None) != j['slug']] + [router]
+    serve(site, router, done)
+    if router.push_key() not in ('pushed', 'same'):
+        raise RuntimeError('the router has no cesspro-key script')
+    return True
+
+
+def clean_join(site, j, routers):
+    """Failed, expired or removed: take the peer, door rule, hostname and state away, then say gone."""
+    slug = j['slug']
+    with pending_lock:
+        pending.pop(j['id'], None)
+    routers[:] = [r for r in routers if getattr(r, 'join_slug', None) != slug]
+    remove_file(os.path.join(ROUTERS_DIR, slug + '.json'))
+    remove_file(os.path.join(JOINS, slug + '.host'))
+    have_request = os.path.exists(os.path.join(JOINS, slug + '.peer'))
+    if j.get('wg_public_key') and have_request:
+        ask_peer(j, door=False, remove=True)
+        if helper_answer(slug).get('peer') != 'absent':
+            return  # the helper has not finished yet; next round
+    remove_file(os.path.join(JOINS, slug + '.peer'))
+    join_step(site, j['id'], 'gone')
+    log(f'join {slug}: cleaned up')
+
+
+def handle_joins(site, routers, done):
+    """One round over every join the site has for us. Returns True while any join still needs us soon."""
+    reply = site_call(site, WORKER_TOKEN, 'GET', '/api/worker/joins') or {}
+    seen, busy = set(), False
+    for j in reply.get('joins') or []:
+        jid, st = str(j.get('id', '')), str(j.get('status', ''))
+        if not UUID.match(jid) or not JOIN_SLUG.match(str(j.get('slug', ''))) or not JOIN_ADDRESS.match(str(j.get('address', ''))):
+            continue
+        seen.add(jid)
+        slug = j['slug']
+        try:
+            if st in ('failed', 'expired', 'removed'):
+                clean_join(site, j, routers)
+                busy = True
+                continue
+            if st == 'joined':
+                continue
+            if not WG_PUB.match(str(j.get('wg_public_key', ''))) or not re.match(r'^[0-9a-f]{64}$', str(j.get('cert_sha256', ''))):
+                continue
+            busy = True
+            with pending_lock:
+                p = pending.get(jid)
+                if p is None and st == 'called':
+                    name = j.get('name') if LODGE_NAME.match(str(j.get('name', ''))) else slug
+                    p = pending[jid] = {'address': j['address'], 'slug': slug, 'name': name, 'cert_sha256': j['cert_sha256'],
+                                        'door_until': 0, 'password': None, 'pem': None, 'token': None, 'ready': False, 'peer': False}
+            if p is None:
+                join_step(site, jid, 'failed', 'the server restarted during the join; tap Start again')
+                continue
+            if st == 'called':
+                ask_peer(j, door=not p['password'])
+                a = helper_answer(slug)
+                if a.get('peer') == 'present' and a.get('public_key') == j['wg_public_key'] and a.get('address') == j['address']:
+                    if not p['peer']:
+                        p['peer'] = True
+                        p['door_until'] = time.time() + DOOR_MINUTES * 60
+                        join_step(site, jid, 'peer_added')
+                        log(f'join {slug}: tunnel peer added')
+                elif a.get('error'):
+                    log(f'join {slug}: helper: {str(a["error"])[:120]}')
+                if p['password'] and not p['ready']:
+                    der = router_cert(j['address'])
+                    if hashlib.sha256(der).hexdigest() != j['cert_sha256']:
+                        join_step(site, jid, 'failed', 'the router certificate does not match what it told the panel')
+                        continue
+                    p['pem'] = ssl.DER_cert_to_PEM_cert(der)
+                    p['ready'] = True
+                    ask_peer(j, door=False)
+                    join_step(site, jid, 'ready')
+                    log(f'join {slug}: ready for Confirm')
+                elif not p['password'] and p['peer'] and p['door_until'] < time.time():
+                    join_step(site, jid, 'failed', 'the router did not hand over its API password in time')
+            elif st == 'confirmed':
+                if j.get('router_token'):
+                    if not re.match(r'^cra_[A-Za-z0-9_-]{20,100}$', str(j['router_token'])):
+                        continue
+                    p['token'] = j['router_token']
+                if not (p['ready'] and p['password'] and p['pem'] and p['token']):
+                    if not p['ready'] or not p['password']:
+                        join_step(site, jid, 'failed', 'the server lost the join; tap Start again')
+                    continue
+                if finish_join(site, j, p, routers, done):
+                    join_step(site, jid, 'joined')
+                    with pending_lock:
+                        pending.pop(jid, None)  # the password now lives only in our state file
+                    log(f'join {slug}: joined')
+        except Exception as e:
+            reason = str(e)
+            with pending_lock:
+                pp = pending.get(jid) or {}
+            for secret in (pp.get('password'), pp.get('token')):
+                if secret:
+                    reason = reason.replace(secret, '[secret]')
+            log(f'join {slug}: {type(e).__name__}: {reason[:120]}')
+    with pending_lock:
+        for jid in [k for k in pending if k not in seen]:
+            del pending[jid]  # the site no longer has it: throw its password away
+        need_door = any(p['peer'] and not p['password'] and p['door_until'] > time.time() for p in pending.values())
+    door(need_door)
+    return busy
+
+
 def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
@@ -444,17 +741,27 @@ def main():
     global AGE_TO
     site, wtoken, routers, AGE_TO = load_config()
     WORKER_TOKEN = wtoken
-    log(f'cesspro-worker started for {len(routers)} router(s)')
+    joined = load_joined()
+    taken = {r.address for r in routers}
+    routers += [r for r in joined if r.address not in taken]
+    log(f'cesspro-worker started for {len(routers)} router(s), {len(joined)} of them joined with a join file')
     done = {}  # command ids already run, so a command offered twice never runs twice
     last_full = 0.0
+    joins_next = 1.0  # at once after a start, then when the site flags "j", or every minute while a join is going
     while running:
         try:
-            flag = site_call(site, wtoken, 'GET', '/api/worker/poll')
+            flag = str(site_call(site, wtoken, 'GET', '/api/worker/poll', extra={'X-Cesspro-Joins': '1'}))
         except Exception as e:
             log(f'site poll failed: {type(e).__name__}')
             flag = '-'
+        if 'j' in flag or (joins_next and time.time() >= joins_next):
+            try:
+                joins_next = time.time() + 60 if handle_joins(site, routers, done) else 0.0
+            except Exception as e:
+                log(f'joins: {type(e).__name__}')
+                joins_next = time.time() + 60
         due = time.time() - last_full >= REPORT_EVERY
-        if flag in ('c', 'r') or due:
+        if 'c' in flag or 'r' in flag or due:
             for r in routers:
                 try:
                     serve(site, r, done)

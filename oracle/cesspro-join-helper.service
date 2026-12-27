@@ -1,0 +1,29 @@
+[Unit]
+Description=Cesspro router joins: add or remove WireGuard peers, door rules and hostnames (root helper)
+After=wg-quick@wg0.service
+ConditionPathIsDirectory=/var/lib/cesspro/joins
+
+[Service]
+Type=oneshot
+# Root, because only root may change WireGuard and iptables. It reads only the worker's non-secret request files,
+# checks every value, and never reads /var/lib/cesspro/state (the worker's secrets). See cesspro-join-helper.py.
+# iptables takes /run/xtables.lock; /run is read-only under ProtectSystem=strict, so make the file first (outside the
+# sandbox, "+") and let only that one file be written.
+ExecStartPre=+/usr/bin/touch /run/xtables.lock
+ExecStart=/usr/bin/python3 -I /opt/cesspro/cesspro-join-helper.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/etc/wireguard /etc/cesspro/cloudflared /var/lib/cesspro/joins-done /run/xtables.lock
+InaccessiblePaths=-/var/lib/cesspro/state -/var/lib/cesspro/backups -/var/lib/cesspro/drop
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_FOWNER CAP_CHOWN
+TimeoutStartSec=120

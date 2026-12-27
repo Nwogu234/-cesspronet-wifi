@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the Cesspro join helper every 2 minutes as well (in case a change was missed)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+Unit=cesspro-join-helper.service
+
+[Install]
+WantedBy=timers.target

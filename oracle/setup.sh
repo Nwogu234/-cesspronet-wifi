@@ -7,7 +7,7 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WG_PORT=51820
-NET=10.77.0.0/24          # tunnel network: server .1, lodge routers .11-.19, admins (Paschal, Muse) .101-.119
+NET=10.77.0.0/24          # tunnel network: server .1, lodge routers .11-.99 (.15+ join by join file)
 
 echo "== packages and security updates"
 export DEBIAN_FRONTEND=noninteractive
@@ -56,6 +56,9 @@ install -d -m 700 /etc/cesspro
 # adds the per-lodge folders later, with the same owners and modes).
 install -d -o root -g root -m 755 /var/lib/cesspro /var/lib/cesspro/drop
 install -d -o cesspro-worker -g cesspro-worker -m 700 /var/lib/cesspro/backups /var/lib/cesspro/state
+# Router joins (docs/router-join-design.md): the worker's requests and joined routers, and the root helper's answers.
+install -d -o cesspro-worker -g cesspro-worker -m 700 /var/lib/cesspro/joins /var/lib/cesspro/state/routers
+install -d -o root -g root -m 755 /var/lib/cesspro/joins-done
 install -m 644 "$HERE/cesspro-worker.service" /etc/systemd/system/cesspro-worker.service
 systemctl daemon-reload
 systemctl enable cesspro-worker   # starts once /etc/cesspro/worker.json exists (see README)
