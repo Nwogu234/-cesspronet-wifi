@@ -5,7 +5,7 @@ import { one, q } from '@/lib/db';
 import { requireAdmin, requireOwner } from '@/lib/auth';
 import { normalisePhone, str } from '@/lib/format';
 import { JOB_STATUSES, LEAD_STATUSES, SERVICE_OPTIONS } from '@/lib/services';
-import { syncCommission } from '@/lib/ambassadors';
+import { ambassadorForStaff, syncCommission } from '@/lib/ambassadors';
 
 const UUID = /^[0-9a-f-]{36}$/;
 const opt = (form: FormData, k: string, max: number) => str(form, k).slice(0, max) || null;
@@ -27,10 +27,17 @@ export async function addLead(form: FormData) {
   const phone = normalisePhone(str(form, 'phone'));
   if (!name) fail('Name is required.');
   if (!phone) fail('Enter a valid phone number.');
+  const email = opt(form, 'email', 200);
+  // The code from the customer's WhatsApp message, when an ambassador sent them.
+  let ambassador: string | null = null;
+  if (str(form, 'ref')) {
+    const a = await ambassadorForStaff(str(form, 'ref'), phone!, email);
+    if ('error' in a) fail(a.error); else ambassador = a.id;
+  }
   await q(
-    `insert into service_leads (source, name, phone, email, organisation, location, services, message, updated_by)
-     values ('manual',$1,$2,$3,$4,$5,$6,$7,$8)`,
-    [name, phone, opt(form, 'email', 200), opt(form, 'organisation', 160), opt(form, 'location', 200), services(form), opt(form, 'message', 4000), admin.id]);
+    `insert into service_leads (source, name, phone, email, organisation, location, services, message, updated_by, ambassador_id)
+     values ('manual',$1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    [name, phone, email, opt(form, 'organisation', 160), opt(form, 'location', 200), services(form), opt(form, 'message', 4000), admin.id, ambassador]);
   revalidatePath('/admin/leads');
   redirect('/admin/leads?saved=1');
 }
@@ -44,6 +51,25 @@ export async function updateLead(form: FormData) {
     [id, status, opt(form, 'notes', 8000), admin.id]);
   revalidatePath('/admin/leads');
   redirect(`/admin/leads?saved=1&status=${encodeURIComponent(str(form, 'filter'))}`);
+}
+
+/** Add the ambassador code to a lead that came in without one (for example over WhatsApp). Removing one is for Lord admins. */
+export async function setLeadAmbassador(form: FormData) {
+  const admin = await requireAdmin();
+  const id = str(form, 'id');
+  const fail = (m: string) => redirect('/admin/leads?e=' + encodeURIComponent(m));
+  if (!UUID.test(id)) fail('Could not find that lead.');
+  const lead = await one<{ phone: string; email: string | null; ambassador_id: string | null }>('select phone, email, ambassador_id from service_leads where id = $1', [id]);
+  if (!lead) fail('Could not find that lead.');
+  if (lead!.ambassador_id) fail('This lead already has an ambassador.');
+  const a = await ambassadorForStaff(str(form, 'ref'), lead!.phone, lead!.email);
+  if ('error' in a) fail(a.error);
+  await q('update service_leads set ambassador_id = $2, updated_at = now(), updated_by = $3 where id = $1 and ambassador_id is null', [id, (a as { id: string }).id, admin.id]);
+  // A job already made from this lead picks the ambassador up when it is next saved, or now if it is already done and paid.
+  const job = await one<{ id: string }>('select id from service_jobs where lead_id = $1 limit 1', [id]);
+  if (job) await syncCommission(job.id);
+  revalidatePath('/admin/leads');
+  redirect('/admin/leads?saved=1');
 }
 
 export async function deleteLead(form: FormData) {

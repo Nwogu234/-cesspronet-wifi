@@ -3,7 +3,7 @@ import { q } from '@/lib/db';
 import { currentAdmin, requireAdmin } from '@/lib/auth';
 import { when } from '@/lib/format';
 import { LEAD_STATUSES, LEAD_TAG, SERVICE_OPTIONS, label } from '@/lib/services';
-import { addLead, deleteLead, leadToJob, updateLead } from '../../services-actions';
+import { addLead, deleteLead, leadToJob, setLeadAmbassador, updateLead } from '../../services-actions';
 import { unlinkLead } from '../../ambassador-actions';
 
 type Lead = {
@@ -80,6 +80,13 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
                 <p><button>Save</button></p>
               </form>
             </div>
+            {!l.amb_code && (
+              <form action={setLeadAmbassador} className="row" style={{ marginTop: 4 }}>
+                <input type="hidden" name="id" value={l.id} />
+                <div><label>Ambassador code from their message</label><input name="ref" required autoCapitalize="characters" maxLength={12} placeholder="e.g. CHIOMA27" /></div>
+                <div style={{ flex: '0 0 auto' }}><button className="alt sm">Add code</button></div>
+              </form>
+            )}
             <div className="row" style={{ alignItems: 'center', marginTop: 4 }}>
               {l.job_id
                 ? <p style={{ margin: 0 }}><Link href={`/admin/jobs?open=${l.job_id}#job-${l.job_id}`}>Open the job for this lead ›</Link></p>
@@ -107,6 +114,8 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
         <div className="checks">{SERVICE_OPTIONS.map((o) => <label key={o} className="check"><input type="checkbox" name="services" value={o} />{o}</label>)}</div>
         <label>What they need</label>
         <textarea name="message" className="plain" />
+        <label>Ambassador code (optional)</label>
+        <input name="ref" autoCapitalize="characters" maxLength={12} placeholder="From their WhatsApp message, e.g. CHIOMA27" />
         <p><button>Add lead</button></p>
       </form>
     </>
