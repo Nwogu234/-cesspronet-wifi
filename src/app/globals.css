@@ -254,6 +254,14 @@ main:has(.admin-shell) { max-width:none; padding:0; }
 .lodge-tile:hover { text-decoration:none; border-color:rgba(0,113,227,.35); }
 .lodge-tile-top { display:flex; align-items:center; gap:8px; font-weight:600; }
 .lodge-tile-top .tag { margin-left:auto; }
+.lodge-tile { position:relative; }
+.lodge-tile-link { color:inherit; } .lodge-tile-link:hover { text-decoration:none; }
+.lodge-tile-link::after { content:""; position:absolute; inset:0; border-radius:16px; } /* the whole tile opens the router */
+.tile-login { position:relative; z-index:1; display:inline-block; margin-top:8px; font-size:.84rem; font-weight:600; padding:6px 0; }
+.router-actions { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 12px; }
+.router-actions .btn, .router-actions button { min-height:40px; display:inline-flex; align-items:center; justify-content:center; }
+.router-more { margin:0 0 14px; } .router-more summary { cursor:pointer; color:var(--muted); font-size:.86rem; }
+.router-more .router-facts { margin:6px 0 0; }
 .lodge-tile-big { font-size:1.5rem; font-weight:600; letter-spacing:-.02em; margin-top:6px; }
 .lodge-tile-big small { font-size:.82rem; font-weight:400; color:var(--muted); margin-left:4px; }
 .lodge-tile .muted { font-size:.8rem; }
@@ -267,7 +275,6 @@ main:has(.admin-shell) { max-width:none; padding:0; }
 .tiles-bar { display:flex; justify-content:flex-end; align-items:center; margin:4px 0 -4px; }
 .refresh-btn { min-height:34px; }
 .refresh-btn:disabled { opacity:.6; cursor:default; }
-.router-head .refresh-btn { margin-left:auto; }
 
 /* One router's page */
 .router-head { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:4px; }
@@ -305,6 +312,8 @@ main:has(.admin-shell) { max-width:none; padding:0; }
   .lodge-tiles { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   .lodge-tile { padding:12px 14px; }
   .lodge-tile-top .tag { display:none; }
+  .router-actions > * { flex:1 1 0; min-height:44px; }
+  .router-head h1 { font-size:1.6rem; }
   .kpis .card { padding:14px; }
   .kpi .price { font-size:1.3rem; }
   .toolbar input { max-width:none; flex:1; }

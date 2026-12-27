@@ -1,21 +1,22 @@
 import Link from 'next/link';
 import { q } from '@/lib/db';
 import { ago } from '@/lib/format';
+import { JOIN_SLUG_SQL, routerLoginUrl } from '@/lib/router-login';
 import { NotReporting, RefreshButton, RouterStatus, StatusCheck } from './status-check';
 
 type Row = { lodge_id: string; lodge: string; active: boolean; last_seen_at: Date | null; online: boolean | null; active_sessions: number | null;
-  users: number; routeros_version: string | null; board: string | null; has_token: boolean; queued: number; failed: number };
+  users: number; routeros_version: string | null; board: string | null; has_token: boolean; queued: number; failed: number; join_slug: string | null };
 
 /**
  * One tile per lodge router: is it online, how many people are on it now. Click to open that router.
  * Routers send a full report every 30 minutes, so opening the page asks them all for a fresh one and shows
  * "Checking…" until it lands. Offline only shows when a router has not answered within 90 seconds.
  */
-export async function LodgeTiles({ detail = false }: { detail?: boolean }) {
+export async function LodgeTiles({ detail = false, login = false }: { detail?: boolean; login?: boolean }) {
   const rows = await q<Row>(
     `select l.id lodge_id, l.name lodge, l.active, r.last_seen_at, r.last_seen_at > now() - interval '5 minutes' online, r.active_sessions,
             (select count(*)::int from router_users u where u.router_id = r.id) users, r.routeros_version, r.board,
-            r.agent_token_hash is not null has_token,
+            r.agent_token_hash is not null has_token, ${JOIN_SLUG_SQL} join_slug,
             (select count(*)::int from router_commands c where c.router_id = r.id and c.status in ('queued', 'sent')) queued,
             (select count(*)::int from router_commands c where c.router_id = r.id and c.status = 'failed' and c.done_at > now() - interval '1 day') failed
        from lodges l left join routers r on r.lodge_id = l.id
@@ -28,10 +29,12 @@ export async function LodgeTiles({ detail = false }: { detail?: boolean }) {
     <div className="lodge-tiles">
       {rows.map((r) => {
         const fresh = !!r.online;
+        const loginUrl = r.has_token ? routerLoginUrl(r.lodge, r.join_slug) : null;
         return (
-          <Link key={r.lodge_id} href={`/admin/routers/${r.lodge_id}`} className="lodge-tile">
+          <div key={r.lodge_id} className="lodge-tile">
             <div className="lodge-tile-top">
-              <RouterStatus connected={r.has_token} fresh={fresh} as="dot" />{r.lodge}
+              <RouterStatus connected={r.has_token} fresh={fresh} as="dot" />
+              <Link href={`/admin/routers/${r.lodge_id}`} className="lodge-tile-link">{r.lodge}</Link>
               <RouterStatus connected={r.has_token} fresh={fresh} />
             </div>
             {r.has_token && fresh
@@ -48,7 +51,8 @@ export async function LodgeTiles({ detail = false }: { detail?: boolean }) {
                 {!r.active ? ' · lodge off' : ''}
               </div>
             )}
-          </Link>
+            {login && loginUrl && <a href={loginUrl} target="_blank" rel="noopener noreferrer" className="tile-login">Router login ↗</a>}
+          </div>
         );
       })}
     </div>

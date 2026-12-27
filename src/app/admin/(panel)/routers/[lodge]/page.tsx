@@ -7,6 +7,7 @@ import { ago, when } from '@/lib/format';
 import { flagWatching } from '@/lib/router-flags';
 import { TOKEN_COOKIE } from '@/lib/routers';
 import { currentJoin } from '@/lib/router-joins';
+import { JOIN_SLUG_SQL, routerLoginUrl } from '@/lib/router-login';
 import { RefreshButton, RouterStatus, StatusCheck } from '../../status-check';
 import { JoinCard, RemoveRouter } from './join-card';
 import { backupNow, cancelCommand, confirmCommand, createCodes, issueAgentToken, topUp, userAction } from '../../../router-actions';
@@ -39,7 +40,7 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
   const { lodge: lodgeId } = await params;
   const sp = await searchParams;
   if (!UUID.test(lodgeId)) notFound();
-  const lodge = await one<{ name: string }>('select name from lodges where id = $1', [lodgeId]);
+  const lodge = await one<{ name: string; join_slug: string | null }>(`select l.name, ${JOIN_SLUG_SQL} join_slug from lodges l where l.id = $1`, [lodgeId]);
   if (!lodge) notFound();
   const owner = admin.role === 'owner';
   const token = owner ? (await cookies()).get(TOKEN_COOKIE)?.value : undefined;
@@ -66,6 +67,8 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
     q<{ id: string; name: string }>('select id, name from plans where lodge_id = $1 and (active or voucher_days is not null) order by sort_order, name', [lodgeId]),
   ]) : [[], [], [], await q<{ id: string; name: string }>('select id, name from plans where lodge_id = $1 and (active or voucher_days is not null) order by sort_order, name', [lodgeId])];
   const reporting = !!r?.has_token;
+  // Lord admins only; Cloudflare also checks the email before the router's own login shows.
+  const loginUrl = owner && reporting ? routerLoginUrl(lodge.name, lodge.join_slug) : null;
   const join = owner ? await currentJoin(lodgeId) : null;
   // Add router shows while the lodge has no router on the panel, or while a join is going.
   const showJoin = owner && (!!join ? join.status !== 'joined' : !reporting);
@@ -90,16 +93,28 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
         <RouterStatus connected={reporting} fresh={!!r?.online} as="dot" />
         <h1>{lodge.name}</h1>
         <RouterStatus connected={reporting} fresh={!!r?.online} />
-        {reporting && <RefreshButton />}
       </div>
       <div className="router-facts">
         <span><b>{r?.active_sessions ?? 0}</b> online now</span>
-        <span>Last report <b title={when(r?.last_seen_at ?? null)}>{ago(r?.last_seen_at ?? null)}</b></span>
-        {r?.identity && <span>{[r.board, r.routeros_version && `RouterOS ${r.routeros_version}`].filter(Boolean).join(' · ')}</span>}
-        {r?.uptime_seconds && <span>Up {span(r.uptime_seconds)}</span>}
-        {r?.cpu_load != null && <span>CPU {r.cpu_load}%</span>}
-        {r?.clock_skew_seconds != null && Math.abs(r.clock_skew_seconds) > 120 && <span className="tag warn">Router clock is {Math.round(r.clock_skew_seconds / 60)} min off</span>}
+        <span>Report <b title={when(r?.last_seen_at ?? null)}>{ago(r?.last_seen_at ?? null)}</b></span>
+        {r?.clock_skew_seconds != null && Math.abs(r.clock_skew_seconds) > 120 && <span className="tag warn">Clock {Math.round(r.clock_skew_seconds / 60)} min off</span>}
       </div>
+      {(loginUrl || reporting) && (
+        <div className="router-actions">
+          {loginUrl && <a href={loginUrl} target="_blank" rel="noopener noreferrer" className="btn sm">Open router login ↗</a>}
+          {reporting && <RefreshButton />}
+        </div>
+      )}
+      {r?.identity && (
+        <details className="router-more">
+          <summary>Router details</summary>
+          <div className="router-facts">
+            <span>{[r.board, r.routeros_version && `RouterOS ${r.routeros_version}`].filter(Boolean).join(' · ')}</span>
+            {r.uptime_seconds && <span>Up {span(r.uptime_seconds)}</span>}
+            {r.cpu_load != null && <span>CPU {r.cpu_load}%</span>}
+          </div>
+        </details>
+      )}
       </StatusCheck>
 
       {sp.e && <div className="note bad">{sp.e}</div>}
