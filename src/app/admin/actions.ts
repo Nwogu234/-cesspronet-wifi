@@ -90,6 +90,7 @@ function planFields(form: FormData) {
     device_profile_name: str(form, 'device_profile_name') || null,
     low_stock_threshold: int('low_stock_threshold') ?? 0,
     active: form.get('active') === 'on',
+    points_cost: int('points_cost'),   // empty = cannot be taken with CessPoints
   };
 }
 
@@ -104,18 +105,18 @@ export async function savePlan(form: FormData) {
   if (!(f.price > 0)) fail('Price must be more than zero.');
   if (f.devices > 10) fail('Devices must be 10 or fewer.');
   const vals = [f.name, f.price, f.duration_label, f.duration_minutes, f.data_label, f.speed_label, f.devices,
-    f.router_profile_name, f.device_profile_name, f.low_stock_threshold, f.active];
+    f.router_profile_name, f.device_profile_name, f.low_stock_threshold, f.active, f.points_cost];
   try {
     if (id) {
       if (!UUID.test(id)) fail('Bad plan.');
       await q(`update plans set name=$1, price_kobo=$2, duration_label=$3, duration_minutes=$4, data_label=$5, speed_label=$6,
-               devices=$7, router_profile_name=$8, device_profile_name=$9, low_stock_threshold=$10, active=$11, updated_at=now()
-               where id=$12`, [...vals, id]);
+               devices=$7, router_profile_name=$8, device_profile_name=$9, low_stock_threshold=$10, active=$11, points_cost=$12, updated_at=now()
+               where id=$13`, [...vals, id]);
     } else {
       if (!UUID.test(lodge)) fail('Choose a lodge.');
       await q(`insert into plans (name, price_kobo, duration_label, duration_minutes, data_label, speed_label, devices,
-               router_profile_name, device_profile_name, low_stock_threshold, active, lodge_id)
-               values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [...vals, lodge]);
+               router_profile_name, device_profile_name, low_stock_threshold, active, points_cost, lodge_id)
+               values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [...vals, lodge]);
     }
   } catch (e) {
     if ((e as { code?: string }).code === '23505') fail('That lodge already has a plan with this name.');

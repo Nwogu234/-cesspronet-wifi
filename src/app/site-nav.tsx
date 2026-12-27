@@ -17,20 +17,24 @@ export function SiteNav({ logo, loggedIn }: { logo: string | null; loggedIn: boo
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, []);
-  const home = path === '/';
+  // The Earn page belongs to the company site, so it keeps the company menu (pointing back to the home page).
+  const home = path === '/' || path === '/earn';
+  const h = path === '/' ? '' : '/';
   const items: Item[] = home
     ? [
-        { href: '#services', label: 'Services' },
-        { href: '#hotels', label: 'Hotels and lodges' },
-        { href: '#sourcing', label: 'Sourcing' },
-        { href: '#how', label: 'How we work' },
+        { href: h + '#services', label: 'Services' },
+        { href: h + '#hotels', label: 'Hotels and lodges' },
+        { href: h + '#sourcing', label: 'Sourcing' },
+        { href: h + '#how', label: 'How we work' },
+        { href: '/earn', label: 'Earn with us' },
         loggedIn ? { href: '/my-plan', label: 'My account' } : { href: '/login', label: 'Log in' },
-        { href: '#quote', label: 'Get a quote' },
+        { href: h + '#quote', label: 'Get a quote' },
       ]
     : [
         { href: '/wifi', label: 'Plans' },
         { href: '/my-plan', label: 'My plan' },
         { href: '/how-it-works', label: 'How it works' },
+        { href: '/earn', label: 'Earn' },
         loggedIn ? { href: '/logout', label: 'Log out' } : { href: '/login', label: 'Log in' },
       ];
   return (

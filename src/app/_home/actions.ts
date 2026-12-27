@@ -4,6 +4,7 @@ import { one, q } from '@/lib/db';
 import { normalisePhone, str } from '@/lib/format';
 import { alertAdmins } from '@/lib/notify';
 import { SERVICE_OPTIONS } from '@/lib/services';
+import { ambassadorForLead } from '@/lib/ambassadors';
 
 const back = (m: string) => redirect('/?e=' + encodeURIComponent(m) + '#quote');
 
@@ -26,10 +27,12 @@ export async function requestQuote(form: FormData) {
   const recent = await one<{ n: number }>(`select count(*)::int n from service_leads where phone = $1 and created_at > now() - interval '1 hour'`, [phone]);
   if ((recent?.n ?? 0) >= 3) redirect('/?sent=1#quote');
 
+  // Sent by a Cesspro Ambassador? Their link fills this in; a wrong, paused or own code is simply left off.
+  const ambassador = await ambassadorForLead(str(form, 'ref'), phone!, email);
   await q(
-    `insert into service_leads (name, phone, email, organisation, location, services, message) values ($1,$2,$3,$4,$5,$6,$7)`,
-    [name, phone, email, organisation, location, services, message]);
+    `insert into service_leads (name, phone, email, organisation, location, services, message, ambassador_id) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [name, phone, email, organisation, location, services, message, ambassador]);
   await alertAdmins('New services quote request',
-    `${name} (${phone}${email ? ', ' + email : ''})\n${organisation ?? ''} ${location ?? ''}\nServices: ${services.join(', ') || 'not ticked'}\n\n${message ?? ''}\n\nOpen /admin/leads to follow up.`);
+    `${name} (${phone}${email ? ', ' + email : ''})\n${organisation ?? ''} ${location ?? ''}\nServices: ${services.join(', ') || 'not ticked'}${ambassador ? '\nSent by a Cesspro Ambassador' : ''}\n\n${message ?? ''}\n\nOpen /admin/leads to follow up.`);
   redirect('/?sent=1#quote');
 }

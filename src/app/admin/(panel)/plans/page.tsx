@@ -4,7 +4,7 @@ import { deletePlan, savePlan } from '../../actions';
 
 type Plan = { id: string; lodge_id: string; lodge_name: string; name: string; price_kobo: number; duration_label: string; duration_minutes: number | null;
   data_label: string | null; speed_label: string | null; devices: number; router_profile_name: string; device_profile_name: string | null;
-  low_stock_threshold: number; active: boolean; orders?: string };
+  low_stock_threshold: number; active: boolean; points_cost: number | null; orders?: string };
 
 /** Work out the number and unit to show for an existing plan. */
 function splitDuration(p?: Plan): { value: number | ''; unit: string } {
@@ -47,6 +47,7 @@ function Fields({ p }: { p?: Plan }) {
         <div><label>Router profile</label><input name="router_profile_name" defaultValue={p?.router_profile_name} placeholder="same as plan name" /></div>
         <div><label>Device profile</label><input name="device_profile_name" defaultValue={p?.device_profile_name ?? ''} placeholder="1device" /></div>
         <div><label>Warn when stock is at</label><input name="low_stock_threshold" type="number" min="0" defaultValue={p?.low_stock_threshold ?? 20} /></div>
+        <div><label>Free for CessPoints</label><input name="points_cost" type="number" min="1" step="1" inputMode="numeric" defaultValue={p?.points_cost ?? ''} placeholder="Empty = not offered" /></div>
       </div>
       <p><label className="check"><input type="checkbox" name="active" defaultChecked={p?.active ?? true} />On sale</label></p>
     </>
@@ -69,7 +70,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
           <h2>{l.name} <span className="muted">/l/{l.slug}{l.router_identity ? ` · router "${l.router_identity}"` : ''}</span></h2>
           {plans.filter((p) => p.lodge_id === l.id).map((p) => (
             <details className="card" key={p.id}>
-              <summary><strong>{p.name}</strong> · ₦{(p.price_kobo / 100).toLocaleString()} · {p.duration_label} {!p.active && <span className="tag">off</span>}</summary>
+              <summary><strong>{p.name}</strong> · ₦{(p.price_kobo / 100).toLocaleString()} · {p.duration_label} {p.points_cost && <span className="tag ok">{p.points_cost.toLocaleString()} points</span>} {!p.active && <span className="tag">off</span>}</summary>
               <form action={savePlan}><input type="hidden" name="id" value={p.id} /><Fields p={p} /><button>Save</button></form>
               <form action={deletePlan} style={{ marginTop: 12 }}>
                 <input type="hidden" name="id" value={p.id} />

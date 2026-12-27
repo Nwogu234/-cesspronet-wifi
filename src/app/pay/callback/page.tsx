@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { currentCustomer, requireCustomer } from '@/lib/auth';
 import { hotspotLoginUrl, naira, when } from '@/lib/format';
 import { settle } from '@/lib/orders';
+import { pointsForOrder } from '@/lib/points';
 import { vapidPublicKey } from '@/lib/push';
 import { PushOptIn } from '../../push-optin';
 import { ContactLinks } from '../../contact-links';
@@ -23,10 +24,11 @@ export default async function Callback({ searchParams }: { searchParams: Promise
 
   if (order.status === 'fulfilled' && order.code) {
     const key = vapidPublicKey();
+    const earned = order.points_spent > 0 ? 0 : await pointsForOrder(order.id);
     return (
       <>
       <div className="card">
-        <p className="eyebrow">Payment received</p>
+        <p className="eyebrow">{order.points_spent > 0 ? 'Paid with CessPoints' : 'Payment received'}</p>
         <h1>Here is your WiFi code.</h1>
         <div className="code">{order.code}</div>
         {order.code_password && <p>Password: <strong>{order.code_password}</strong></p>}
@@ -43,9 +45,11 @@ export default async function Callback({ searchParams }: { searchParams: Promise
         <table><tbody>
           <tr><th>Plan</th><td>{order.plan_name} ({order.duration_label}{order.data_label ? `, ${order.data_label}` : ''}, {order.devices} device{order.devices > 1 ? 's' : ''})</td></tr>
           <tr><th>Lodge</th><td>{order.lodge_name}</td></tr>
+          {order.points_spent > 0 ? <tr><th>Paid with</th><td>{order.points_spent.toLocaleString()} CessPoints</td></tr> : <>
           {order.fee_kobo > 0 && <><tr><th>Plan price</th><td>{naira(order.amount_kobo - order.fee_kobo)}</td></tr>
           <tr><th>Service fee</th><td>{naira(order.fee_kobo)}</td></tr></>}
-          <tr><th>{order.fee_kobo > 0 ? 'Total paid' : 'Amount'}</th><td>{naira(order.amount_kobo)}</td></tr>
+          <tr><th>{order.fee_kobo > 0 ? 'Total paid' : 'Amount'}</th><td>{naira(order.amount_kobo)}</td></tr></>}
+          {earned > 0 && <tr><th>CessPoints earned</th><td>+{earned.toLocaleString()} (<Link href="/my-plan#points">see your points</Link>)</td></tr>}
           <tr><th>Paid</th><td>{when(order.paid_at)}</td></tr>
           <tr><th>Reference</th><td>{order.reference}</td></tr>
         </tbody></table>

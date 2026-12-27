@@ -4,17 +4,18 @@ import { one, q } from './db';
 import { serviceFeeKobo } from './format';
 import { alertAdmins, deliverCode } from './notify';
 import { domainAllowed, payVia, startPayment, verifyPayment } from './paystack';
+import { awardOrder } from './points';
 
 export type OrderView = {
   id: string; reference: string; status: string; is_test: boolean; amount_kobo: number; fee_kobo: number; created_at: Date; paid_at: Date | null;
   customer_id: string; lodge_id: string; lodge_slug: string; lodge_name: string; plan_name: string; duration_label: string; data_label: string | null;
-  speed_label: string | null; devices: number; code: string | null; code_password: string | null; code_state: string | null;
+  speed_label: string | null; devices: number; points_spent: number; code: string | null; code_password: string | null; code_state: string | null;
   hotspot_login_url: string | null; first_used_at: Date | null; time_left_seconds: string | null; data_left_bytes: string | null; last_synced_at: Date | null;
 };
 
 const ORDER_SELECT = `
   select o.id, o.reference, o.status, o.is_test, o.amount_kobo, o.fee_kobo, o.created_at, o.paid_at, o.customer_id,
-         o.lodge_id, l.slug as lodge_slug, l.name as lodge_name, l.hotspot_login_url, p.name as plan_name, p.duration_label, p.data_label, p.speed_label, p.devices,
+         o.lodge_id, l.slug as lodge_slug, l.name as lodge_name, l.hotspot_login_url, p.name as plan_name, p.duration_label, p.data_label, p.speed_label, p.devices, o.points_spent,
          case when o.status = 'fulfilled' then c.code end as code,
          case when o.status = 'fulfilled' then c.password end as code_password,
          case when o.status = 'fulfilled' then c.state::text end as code_state,
@@ -90,6 +91,8 @@ export async function settle(reference: string, opts: { fakePaid?: boolean } = {
   const r = await one<{ status: string; code_id: string | null; already_done: boolean }>(
     'select status, code_id, already_done from fulfil_order($1, $2, $3)', [reference, amount, JSON.stringify(raw)]);
   const order = await orderByReference(reference);
+  // CessPoints for the plan. One lot per order, so a second settle adds nothing.
+  if (order?.status === 'fulfilled') await awardOrder(order.id).catch((e) => console.error(e));
   if (!r || !order || r.already_done) return order;
 
   if (r.status === 'fulfilled' && order.code) {

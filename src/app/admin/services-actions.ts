@@ -5,6 +5,7 @@ import { one, q } from '@/lib/db';
 import { requireAdmin, requireOwner } from '@/lib/auth';
 import { normalisePhone, str } from '@/lib/format';
 import { JOB_STATUSES, LEAD_STATUSES, SERVICE_OPTIONS } from '@/lib/services';
+import { syncCommission } from '@/lib/ambassadors';
 
 const UUID = /^[0-9a-f-]{36}$/;
 const opt = (form: FormData, k: string, max: number) => str(form, k).slice(0, max) || null;
@@ -90,6 +91,7 @@ function jobFields(form: FormData) {
     due_date: date(form, 'due_date'),
     quote_kobo: kobo(form, 'quote'),
     paid_kobo: kobo(form, 'paid') ?? 0,
+    labour_kobo: kobo(form, 'labour'),
     assigned_to: opt(form, 'assigned_to', 160),
     notes: opt(form, 'notes', 8000),
   };
@@ -103,17 +105,21 @@ export async function saveJob(form: FormData) {
   if (!f.title) fail('Give the job a title.');
   if (!f.client_name) fail('Client name is required.');
   if (str(form, 'client_phone') && !f.client_phone) fail('That phone number does not look right.');
-  const vals = [f.title, f.service, f.client_name, f.client_phone, f.location, f.status, f.start_date, f.due_date, f.quote_kobo, f.paid_kobo, f.assigned_to, f.notes, admin.id];
+  if (f.labour_kobo != null && f.quote_kobo != null && f.labour_kobo > f.quote_kobo) fail('The labour part cannot be more than the whole quote.');
+  const vals = [f.title, f.service, f.client_name, f.client_phone, f.location, f.status, f.start_date, f.due_date, f.quote_kobo, f.paid_kobo, f.assigned_to, f.notes, admin.id, f.labour_kobo];
+  let jobId = id;
   if (id) {
     if (!UUID.test(id)) redirect('/admin/jobs');
     await q(
       `update service_jobs set title=$1, service=$2, client_name=$3, client_phone=$4, location=$5, status=$6, start_date=$7, due_date=$8,
-              quote_kobo=$9, paid_kobo=$10, assigned_to=$11, notes=$12, updated_by=$13, updated_at=now() where id=$14`, [...vals, id]);
+              quote_kobo=$9, paid_kobo=$10, assigned_to=$11, notes=$12, updated_by=$13, labour_kobo=$14, updated_at=now() where id=$15`, [...vals, id]);
   } else {
-    await q(
-      `insert into service_jobs (title, service, client_name, client_phone, location, status, start_date, due_date, quote_kobo, paid_kobo, assigned_to, notes, updated_by)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, vals);
+    jobId = (await one<{ id: string }>(
+      `insert into service_jobs (title, service, client_name, client_phone, location, status, start_date, due_date, quote_kobo, paid_kobo, assigned_to, notes, updated_by, labour_kobo)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`, vals))!.id;
   }
+  // An ambassador's commission follows the job: worked out once it is done and paid in full.
+  await syncCommission(jobId);
   revalidatePath('/admin/jobs');
   redirect('/admin/jobs?saved=1');
 }
@@ -121,7 +127,14 @@ export async function saveJob(form: FormData) {
 export async function deleteJob(form: FormData) {
   await requireOwner();
   const id = str(form, 'id');
-  if (UUID.test(id)) await q('delete from service_jobs where id = $1', [id]);
+  if (UUID.test(id)) {
+    // A job with an ambassador's commission keeps its record; cancel the commission first.
+    await q(`delete from commissions where job_id = $1 and status = 'cancelled'`, [id]);
+    if (await one('select 1 from commissions where job_id = $1', [id])) {
+      redirect('/admin/jobs?e=' + encodeURIComponent('This job has an ambassador commission. Cancel it on the Ambassadors page first.') + `&open=${id}`);
+    }
+    await q('delete from service_jobs where id = $1', [id]);
+  }
   revalidatePath('/admin/jobs');
   redirect('/admin/jobs?saved=1');
 }

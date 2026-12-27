@@ -9,6 +9,7 @@ type Job = {
   id: string; created_at: Date; updated_at: Date; lead_id: string | null; title: string; service: string | null; client_name: string;
   client_phone: string | null; location: string | null; status: string; start_date: string | null; due_date: string | null;
   quote_kobo: string | null; paid_kobo: string; assigned_to: string | null; notes: string | null;
+  labour_kobo: string | null; amb_code: string | null; c_amount: string | null; c_status: string | null;
 };
 
 const day = (d: string | null) => (d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -40,6 +41,7 @@ function JobForm({ j }: { j?: Job }) {
       <div className="row">
         <div><label>Quoted (₦)</label><input name="quote" inputMode="decimal" defaultValue={amount(j?.quote_kobo ?? null)} /></div>
         <div><label>Paid so far (₦)</label><input name="paid" inputMode="decimal" defaultValue={j ? amount(j.paid_kobo) : ''} /></div>
+        <div><label>Labour part of the quote (₦)</label><input name="labour" inputMode="decimal" defaultValue={amount(j?.labour_kobo ?? null)} placeholder="Workmanship, not materials" /></div>
       </div>
       <label>Notes</label>
       <textarea name="notes" className="plain" defaultValue={j?.notes ?? ''} placeholder="Materials, site details, progress…" />
@@ -55,8 +57,11 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ s
   const status = (JOB_STATUSES as readonly string[]).includes(sp.status ?? '') ? sp.status! : '';
   const jobs = await q<Job>(
     `select id, created_at, updated_at, lead_id, title, service, client_name, client_phone, location, status,
-            to_char(start_date, 'YYYY-MM-DD') start_date, to_char(due_date, 'YYYY-MM-DD') due_date, quote_kobo, paid_kobo, assigned_to, notes
-       from service_jobs ${status ? 'where status = $1' : `where status in ('planned','scheduled','in_progress')`}
+            to_char(start_date, 'YYYY-MM-DD') start_date, to_char(due_date, 'YYYY-MM-DD') due_date, quote_kobo, paid_kobo, assigned_to, notes, labour_kobo,
+            (select a.code from service_leads l join ambassadors a on a.id = l.ambassador_id where l.id = j.lead_id) amb_code,
+            (select c.amount_kobo from commissions c where c.job_id = j.id and c.status <> 'cancelled') c_amount,
+            (select c.status from commissions c where c.job_id = j.id and c.status <> 'cancelled') c_status
+       from service_jobs j ${status ? 'where status = $1' : `where status in ('planned','scheduled','in_progress')`}
       order by array_position(array['in_progress','scheduled','planned','done','cancelled'], status), start_date nulls last, created_at desc
       limit 300`, status ? [status] : []);
   const counts = Object.fromEntries((await q<{ status: string; n: string }>('select status, count(*) n from service_jobs group by status')).map((r) => [r.status, Number(r.n)]));
@@ -101,6 +106,14 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ s
               {j.lead_id && <><Link href={`/admin/leads?s=${encodeURIComponent(j.client_phone ?? j.client_name)}`}>From a lead</Link> · </>}
               Updated {when(j.updated_at)}
             </p>
+            {j.amb_code && (
+              <div className="note">
+                Ambassador {j.amb_code} sent this customer.{' '}
+                {j.c_amount ? <>Commission {naira(Number(j.c_amount))}, {j.c_status === 'paid' ? 'paid' : j.c_status === 'approved' ? 'approved' : 'waiting'}. <Link href="/admin/ambassadors">Ambassadors</Link></>
+                  : /solar/i.test(j.service ?? '') ? 'Their 3% of the whole job is worked out when the job is done and paid in full.'
+                  : 'Fill in the labour part of the quote: their 10% of it is worked out when the job is done and paid in full.'}
+              </div>
+            )}
             <JobForm j={j} />
             {owner && <form action={deleteJob}><input type="hidden" name="id" value={j.id} /><button className="danger sm">Delete job</button></form>}
           </details>
