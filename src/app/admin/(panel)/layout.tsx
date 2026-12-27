@@ -19,7 +19,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     // commissions a Lord admin can act on now: past the wait, or approved and still to transfer
     isLordAdmin(admin) ? count(`select count(*)::int n from commissions where status = 'approved' or (status = 'waiting' and payable_from <= now())`) : Promise.resolve(0),
   ]);
-  // Seven sections, each with a few tabs. Before this, all fifteen pages sat in the menu at once.
+  // Eight sections, each with a few tabs. Before this, all fifteen pages sat in the menu at once.
   const sections: Section[] = [
     { key: 'home', label: 'Home', icon: 'home', tabs: [{ href: '/admin', label: 'Dashboard' }] },
     { key: 'routers', label: 'Routers', icon: 'router', tabs: [
@@ -34,8 +34,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     ] },
     { key: 'sales', label: 'Sales', icon: 'sales', tabs: [
       { href: '/admin/sales', label: 'Sales', badge: refunds },
-      { href: '/admin/customers', label: 'Customers' },
     ] },
+    { key: 'users', label: 'Users', icon: 'user', tabs: [{ href: '/admin/users', label: 'Users' }] },
     { key: 'messages', label: 'Notices', icon: 'message', tabs: [{ href: '/admin/notices', label: 'Notices and alerts' }] },
     { key: 'services', label: 'Services', icon: 'tools', tabs: [
       { href: '/admin/leads', label: 'Leads', badge: newLeads },

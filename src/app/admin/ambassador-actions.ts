@@ -86,10 +86,10 @@ export async function unlinkLead(form: FormData) {
 export async function adjustPoints(form: FormData) {
   const admin = await requireOwner();
   const id = str(form, 'customer_id');
-  const s = str(form, 's');
   const pts = parseInt(str(form, 'points'), 10);
   const note = str(form, 'note').slice(0, 300);
-  const to = (m: string) => redirect(`/admin/customers?s=${encodeURIComponent(s)}&pts=${encodeURIComponent(m)}`);
+  // Back to that user's Points tab (the id is checked against the UUID pattern before it goes in the address).
+  const to = (m: string) => redirect(UUID.test(id) ? `/admin/users/${id}?tab=points&pts=${encodeURIComponent(m)}` : '/admin/users');
   if (!UUID.test(id) || !Number.isFinite(pts) || pts === 0 || Math.abs(pts) > 100000) to('Enter a number of points, for example 200 or -200.');
   if (!note) to('Say why, so the customer and the team can see it.');
   const r = await adjust(id, pts, note, admin.id, await testMode());

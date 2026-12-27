@@ -6,12 +6,13 @@ import { useEffect, useState } from 'react';
 export type Tab = { href: string; label: string; badge?: number };
 export type Section = { key: string; label: string; icon: IconName; tabs: Tab[] };
 
-type IconName = 'home' | 'router' | 'code' | 'sales' | 'message' | 'tools' | 'settings' | 'more';
+type IconName = 'home' | 'router' | 'code' | 'sales' | 'user' | 'message' | 'tools' | 'settings' | 'more';
 const PATHS: Record<IconName, string> = {
   home: 'M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5',
   router: 'M4 14h16v6H4zM8 17h.01M12 17h.01M8.5 10.5a5 5 0 0 1 7 0M6 8a8.5 8.5 0 0 1 12 0',
   code: 'M4 7h16v10H4zM8 11h2M12 11h4M8 14h8',
   sales: 'M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0',
   message: 'M4 5h16v11H9l-5 4z',
   tools: 'M14.5 6.5a4 4 0 0 1-5 5L5 16l3 3 4.5-4.5a4 4 0 0 1 5-5l-2.5-.5-.5-2.5z',
   settings: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1',
@@ -40,8 +41,8 @@ export function AdminNav({ sections, name, role, footer }: { sections: Section[]
   }, [open]);
   const here = currentSection(sections, path);
   const tab = here?.tabs.find((t) => isOn(path, t.href));
-  // The four things Paschal opens most sit on the phone's bottom bar; the rest are under More.
-  const bottom = ['home', 'routers', 'codes', 'sales'].map((k) => sections.find((s) => s.key === k)).filter(Boolean) as Section[];
+  // The four things Paschal opens most sit on the phone's bottom bar; the rest (Sales included) are under More.
+  const bottom = ['home', 'routers', 'users', 'codes'].map((k) => sections.find((s) => s.key === k)).filter(Boolean) as Section[];
   const inMore = !!here && !bottom.includes(here);
 
   return (
