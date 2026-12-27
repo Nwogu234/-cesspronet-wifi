@@ -12,7 +12,7 @@ const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; }
 await p.goto(`${B}/connect?router=PINK%20LODGE%20ROUTER`);
 ok(p.url().endsWith('/l/okc-lodge'), 'old router name leads to OKC Lodge');
 // buy without account -> login -> register
-await p.locator('.card', { hasText: '2days 6gb' }).getByRole('button', { name: 'Buy' }).click();
+await p.locator('.plan-row', { hasText: '2days 6gb' }).getByRole('button', { name: 'Buy' }).click();
 await p.waitForURL(/\/login/);
 await p.getByRole('link', { name: 'Create an account' }).click();
 await p.fill('#name', 'Ada Test'); await p.fill('#phone', '0801 234 5678'); await p.fill('#password', 'secret12');
@@ -20,7 +20,7 @@ await p.check('input[name=consent]');
 await p.getByRole('button', { name: 'Create account' }).click();
 await p.waitForURL(/\/l\/okc-lodge/);
 ok(true, 'registered and returned to the lodge page');
-await p.locator('.card', { hasText: '2days 6gb' }).getByRole('button', { name: 'Buy' }).click();
+await p.locator('.plan-row', { hasText: '2days 6gb' }).getByRole('button', { name: 'Buy' }).click();
 await p.waitForURL(/\/pay\/fake/);
 const ref = new URL(p.url()).searchParams.get('reference');
 // callback before paying must NOT show a code
@@ -30,11 +30,11 @@ ok((await p2.textContent('main')).includes('not confirmed'), 'no code before pay
 await p2.close();
 await p.getByRole('button', { name: 'Pay (pretend)' }).click();
 await p.waitForURL(/\/pay\/callback/);
-const code = (await p.textContent('.code')).trim();
+const code = (await p.textContent('.ticket-code')).trim();
 ok(/^DEMO[123]$/.test(code), `code shown after payment: ${code}`);
 await p.screenshot({ path: '/tmp/e2e/receipt.png', fullPage: true });
 await p.reload();
-ok((await p.textContent('.code')).trim() === code, 'reload shows the same code');
+ok((await p.textContent('.ticket-code')).trim() === code, 'reload shows the same code');
 await p.goto(`${B}/my-plan`);
 ok((await p.textContent('main')).includes(code), 'code listed under My plan');
 // another customer cannot see this order

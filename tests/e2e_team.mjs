@@ -41,11 +41,11 @@ await own.p.goto(`${B}/admin/team?find=paschal`); ok((await text(own.p)).include
 
 let a = await adminLogin('paschal@test.local', 'short1');
 ok((await text(a.p)).includes('at least 10 characters'), 'short password refused for admin');
-// change password on my-plan
-await pas.p.goto(`${B}/my-plan#password`); await pas.p.click('summary:has-text("Change password")');
+// change password on the profile page
+await pas.p.goto(`${B}/profile#password`); await pas.p.click('summary:has-text("Change password")');
 await pas.p.fill('#pw-current', 'short1'); await pas.p.fill('#pw-new', 'longerpass123'); await pas.p.fill('#pw-new2', 'longerpass123');
 await pas.p.getByRole('button', { name: 'Change password' }).click(); await pas.p.waitForLoadState('networkidle');
-ok((await text(pas.p)).includes('Saved. Other phones'), 'password changed, still logged in on my plan');
+ok((await text(pas.p)).includes('Saved. Other phones'), 'password changed, still logged in on profile');
 a = await adminLogin('08031113720', 'longerpass123');
 ok(a.p.url().endsWith('/admin'), 'Paschal logs in to admin by phone with own details');
 await a.p.goto(`${B}/admin/team`); ok((await text(a.p)).includes('Give someone admin access'), 'Paschal sees Team page');
@@ -60,7 +60,7 @@ await a.p.locator('.card', { hasText: 'Bob Helper' }).getByRole('button', { name
 ok((await text(a.p)).includes('Saved.'), 'Paschal promotes Bob');
 await bob.p.goto(`${B}/admin`); ok(bob.p.url().includes('/admin/login'), 'Bob old session ended after role change');
 // email change blocked for linked account
-await pas.p.goto(`${B}/my-plan`);
+await pas.p.goto(`${B}/profile`);
 const t = await text(pas.p);
 // self-change: no buttons on own card
 const ownCard = a.p.locator('.card', { hasText: 'Paschal Test' }).first();

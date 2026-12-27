@@ -6,8 +6,7 @@ import { prettyPhone, telHref, type Contact } from '@/lib/contact';
 
 type Item = { href: string; label: string };
 
-/** The company site (home page) and the WiFi shop share one header. The WiFi links only show inside the shop,
- *  which guests reach from the hotspot login page's "Buy a WiFi plan" button. */
+/** The company site's header (home page, privacy, guides). The WiFi app pages use AppTop and AppTabs instead. */
 export function SiteNav({ logo, loggedIn }: { logo: string | null; loggedIn: boolean }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -17,30 +16,22 @@ export function SiteNav({ logo, loggedIn }: { logo: string | null; loggedIn: boo
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, []);
-  // The Earn page belongs to the company site, so it keeps the company menu (pointing back to the home page).
-  const home = path === '/' || path === '/earn';
+  // Company pages only: the WiFi app (shop, My WiFi, Earn, Profile) has its own top bar and tab bar (app-shell.tsx).
   const h = path === '/' ? '' : '/';
-  const items: Item[] = home
-    ? [
-        { href: h + '#services', label: 'Services' },
-        { href: h + '#hotels', label: 'Hotels and lodges' },
-        { href: h + '#sourcing', label: 'Sourcing' },
-        { href: h + '#how', label: 'How we work' },
-        { href: '/earn', label: 'Earn with us' },
-        loggedIn ? { href: '/my-plan', label: 'My account' } : { href: '/login', label: 'Log in' },
-        { href: h + '#quote', label: 'Get a quote' },
-      ]
-    : [
-        { href: '/wifi', label: 'Plans' },
-        { href: '/my-plan', label: 'My plan' },
-        { href: '/how-it-works', label: 'How it works' },
-        { href: '/earn', label: 'Earn' },
-        loggedIn ? { href: '/logout', label: 'Log out' } : { href: '/login', label: 'Log in' },
-      ];
+  const items: Item[] = [
+    { href: h + '#services', label: 'Services' },
+    { href: h + '#hotels', label: 'Hotels and lodges' },
+    { href: h + '#sourcing', label: 'Sourcing' },
+    { href: h + '#how', label: 'How we work' },
+    { href: '/earn?tab=cash', label: 'Earn with us' },
+    { href: '/wifi', label: 'Buy WiFi' },
+    loggedIn ? { href: '/profile', label: 'My account' } : { href: '/login', label: 'Log in' },
+    { href: h + '#quote', label: 'Get a quote' },
+  ];
   return (
     <header className={`top${open ? ' open' : ''}`}>
       <div className="in">
-        <Link href={home ? '/' : '/wifi'} className="brand">
+        <Link href="/" className="brand">
           {logo ? <img src={`/${logo}`} alt="Cesspro Networks" /> : <><span className="dot" />Cesspro Networks</>}
         </Link>
         <nav id="site-menu" className="menu">

@@ -32,7 +32,7 @@ async function adminLogin(email, pw) {
 }
 async function buy(p, plan) {
   await p.goto(`${B}/l/lospino-d`);
-  await p.locator('.card', { hasText: plan }).getByRole('button', { name: 'Buy' }).click();
+  await p.locator('.plan-row', { hasText: plan }).getByRole('button', { name: 'Buy' }).click();
   await p.waitForURL(/\/pay\/fake/);
   await p.getByRole('button', { name: 'Pay (pretend)' }).click();
   await p.waitForURL(/\/pay\/callback/);
@@ -41,14 +41,15 @@ async function buy(p, plan) {
 // ---------------------------------------------------------------- CessPoints
 const cctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const c = await register(cctx, 'Ada Student', 'ada@test.local', '08011112222');
-await c.goto(`${B}/my-plan`);
-ok((await text(c)).includes('0 points'), 'new customer starts with 0 points: ' + (await text(c)).slice(0, 200));
+const big = async (p) => (await p.textContent('.earn-big'))?.trim();
+await c.goto(`${B}/earn`);
+ok((await big(c)) === '0', 'new customer starts with 0 points: ' + (await text(c)).slice(0, 200));
 await buy(c, 'Weekly unlimited');
 ok((await text(c)).includes('+500'), 'receipt shows +500 CessPoints for a N5,000 plan (fee earns nothing)');
 await c.reload();
 ok(((await text(c)).match(/\+500/g) ?? []).length === 1, 'reloading the receipt does not add points again');
-await c.goto(`${B}/my-plan`);
-ok((await text(c)).includes('500 points') && (await text(c)).includes('500 more points to a free day'), 'My plan: 500 points, 500 to go');
+await c.goto(`${B}/earn`);
+ok((await big(c)) === '500' && (await text(c)).includes('500 more points to a free plan'), 'Earn: 500 points, 500 to go');
 await shot(c, 'points-500');
 
 // Lord admin adds points; a plain admin cannot see the form
@@ -64,21 +65,24 @@ ok((await text(lord)).includes('1,700 CessPoints'), 'Lord admin added 1,200 poin
 await lord.fill('input[name=s]', 'ada');
 
 // redeem: two taps at once must not spend twice (1,700 points = one free day only)
-await c.goto(`${B}/my-plan`);
+await c.goto(`${B}/earn`);
 const dayVal = await c.locator('#pts-plan option', { hasText: 'Lospino D: Day plan' }).getAttribute('value');
 await c.selectOption('#pts-plan', dayVal);
-const c2 = await cctx.newPage(); await c2.goto(`${B}/my-plan`); await c2.selectOption('#pts-plan', dayVal);
+const c2 = await cctx.newPage(); await c2.goto(`${B}/earn`); await c2.selectOption('#pts-plan', dayVal);
 await Promise.all([c.getByRole('button', { name: 'Use my points' }).click(), c2.getByRole('button', { name: 'Use my points' }).click()]);
 await Promise.all([c.waitForLoadState('networkidle'), c2.waitForLoadState('networkidle')]);
 const urls = [c.url(), c2.url()];
 ok(urls.filter((u) => u.includes('/pay/callback')).length === 1 && urls.some((u) => u.includes('pts=')), `one redemption went through, the other was refused: ${urls.map((u) => u.replace(B, '')).join(' | ')}`);
 const got = urls[0].includes('/pay/callback') ? c : c2;
-const freeCode = (await got.textContent('.code')).trim();
+const freeCode = (await got.textContent('.ticket-code')).trim();
 ok(/^DAYD[12]$/.test(freeCode) && (await text(got)).includes('1,000 CessPoints'), `free day code shown, paid with points: ${freeCode}`);
 await shot(got, 'points-redeemed');
+await c.goto(`${B}/earn`);
+ok((await big(c)) === '700', 'balance 700 on Earn');
 await c.goto(`${B}/my-plan`);
 const mp = await text(c);
-ok(mp.includes('700 points') && mp.includes(freeCode) && mp.includes('for 1,000 CessPoints'), 'balance 700, free code listed under My plan');
+ok(mp.includes(freeCode) && mp.includes('for 1,000 CessPoints'), 'free code listed under My WiFi');
+await c.goto(`${B}/earn`);
 const spent = await db.query(`select count(*)::int n, sum(points)::int s from point_spends`);
 ok(spent.rows[0].n === 1 && spent.rows[0].s === 1000, 'exactly one spend of 1,000 points recorded');
 const sold = await db.query(`select count(*)::int n from codes where state = 'sold' and code like 'DAYD%'`);
@@ -90,12 +94,12 @@ ok(lots.rows.map((r) => `${r.source}:${r.remaining}`).join(',') === 'order:0,adj
 // expired points stop counting
 await db.query(`update point_lots set expires_at = now() - interval '1 minute' where source = 'adjust'`);
 await c.reload();
-ok((await text(c)).includes('0 points') && (await text(c)).includes('Expired after 90 days'), 'an expired lot stops counting and shows in history');
+ok((await big(c)) === '0' && (await text(c)).includes('Expired after 90 days'), 'an expired lot stops counting and shows in history');
 await db.query(`update point_lots set expires_at = now() + interval '90 days' where source = 'adjust'`);
 
 // ---------------------------------------------------------------- Ambassadors
 const s = await register(await browser.newContext({ viewport: { width: 390, height: 844 } }), 'Chiamaka Obi', 'chi@test.local', '08033334444');
-await s.goto(`${B}/earn`);
+await s.goto(`${B}/earn?tab=cash`);
 await shot(s, 'earn-public');
 await s.getByRole('checkbox').check();
 await s.getByRole('button', { name: 'Get my code' }).click(); await s.waitForURL(/joined=1/);
@@ -122,7 +126,7 @@ await own.getByRole('button', { name: 'Request a quote' }).click(); await own.wa
 const leads = await db.query(`select phone, ambassador_id is not null linked from service_leads order by created_at`);
 ok(leads.rows.length === 2 && leads.rows[0].linked && !leads.rows[1].linked, 'hotel lead linked to the ambassador, own lead not linked');
 
-await s.goto(`${B}/earn`);
+await s.goto(`${B}/earn?tab=cash`);
 ok((await text(s)).includes('Grand Lodge Hotel') && !(await text(s)).includes('08055556666') && !(await text(s)).includes('2348055556666'), 'ambassador sees the introduction, not the phone number');
 
 // staff: lead -> job -> done and paid -> commission
@@ -158,7 +162,7 @@ await lord.getByRole('button', { name: 'Mark as paid' }).click();
 await lord.getByText('transfer TRF-E2E-1').waitFor({ state: 'attached' });
 com = await db.query('select status, transfer_ref from commissions');
 ok(com.rows[0].status === 'paid' && com.rows[0].transfer_ref === 'TRF-E2E-1', 'approved, then marked paid with the transfer reference');
-await s.goto(`${B}/earn`);
+await s.goto(`${B}/earn?tab=cash`);
 ok((await text(s)).includes('Paid to you') && (await text(s)).includes('₦40,000'), 'ambassador sees N40,000 paid');
 await lord.goto(`${B}/admin/ambassadors?tab=people`);
 await shot(lord, 'admin-ambassadors-people');
@@ -188,5 +192,5 @@ ok(late.rows[0].ambassador_id === null, 'a paused ambassador gets no new leads')
 
 for (const p of [s, lord]) { await p.setViewportSize({ width: 390, height: 844 }); }
 await lord.goto(`${B}/admin/ambassadors`); await shot(lord, 'admin-commissions-phone');
-await s.goto(`${B}/earn`); await shot(s, 'earn-phone');
+await s.goto(`${B}/earn?tab=cash`); await shot(s, 'earn-phone');
 await browser.close(); await db.end();

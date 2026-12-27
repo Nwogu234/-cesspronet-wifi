@@ -5,6 +5,7 @@ import './globals.css';
 import { currentCustomer } from '@/lib/auth';
 import { testMode } from '@/lib/mode';
 import { SiteFooter, SiteNav } from './site-nav';
+import { AppTop, Chrome } from './app-shell';
 import { RegisterSW } from './pwa';
 import { contactDetails } from '@/lib/contact';
 
@@ -24,9 +25,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en">
       <body>
         {(await testMode().catch(() => false)) && <div className="test-strip">TEST MODE (your staff login only): test codes and test payments</div>}
-        <SiteNav logo={LOGO} loggedIn={Boolean(customer)} />
-        <main>{children}</main>
-        <SiteFooter contact={contactDetails()} />
+        <Chrome
+          app={<AppTop logo={LOGO} name={customer?.full_name ?? null} />}
+          company={<SiteNav logo={LOGO} loggedIn={Boolean(customer)} />}
+          footer={<SiteFooter contact={contactDetails()} />}
+        >{children}</Chrome>
         <RegisterSW />
       </body>
     </html>

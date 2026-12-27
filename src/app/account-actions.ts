@@ -27,14 +27,14 @@ export async function chooseNewPassword(form: FormData) {
   const id = await resetPassword(token, await bcrypt.hash(password, 10));
   if (!id) redirect('/reset-password?t=&e=' + encodeURIComponent('This link has expired or was already used.'));
   await signInCustomer(id);
-  redirect('/my-plan?reset=1');
+  redirect('/profile?reset=1');
 }
 
 /** Add or change the email on the account. It must be confirmed again before it is used. */
 export async function setEmail(form: FormData) {
-  const c = await requireCustomer('/my-plan');
+  const c = await requireCustomer('/profile');
   const email = str(form, 'email').toLowerCase();
-  const back = (m: string) => redirect(`/my-plan?email=${encodeURIComponent(m)}#email`);
+  const back = (m: string) => redirect(`/profile?email=${encodeURIComponent(m)}#email`);
   // The email of an account with admin access is also its admin login, so a stray logged-in phone must not change it.
   if (await one('select 1 from admins where customer_id = $1 and active', [c.id])) {
     back('This account has admin access, so its email can only be changed by a Lord admin. Ask them.');
@@ -53,19 +53,19 @@ export async function setEmail(form: FormData) {
 }
 
 export async function resendVerify() {
-  const c = await requireCustomer('/my-plan');
+  const c = await requireCustomer('/profile');
   const r = await sendVerifyEmail(c.id);
   const m = { sent: `We sent a new link to ${c.email}.`, too_many: 'We already sent a few links. Please check your inbox and spam folder, or try again in an hour.',
     verified: 'Your email is already confirmed.', no_email: 'Add an email first.', not_configured: 'Email is not available right now.', failed: 'Sending failed. Please try again later.' }[r];
-  redirect(`/my-plan?email=${encodeURIComponent(m)}#email`);
+  redirect(`/profile?email=${encodeURIComponent(m)}#email`);
 }
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 
 /** Change password while logged in. Needs the current password. Other logins (and admin logins on this account) are signed out. */
 export async function changePassword(form: FormData) {
-  const c = await requireCustomer('/my-plan');
-  const back = (m: string) => redirect(`/my-plan?pw=${encodeURIComponent(m)}#password`);
+  const c = await requireCustomer('/profile');
+  const back = (m: string) => redirect(`/profile?pw=${encodeURIComponent(m)}#password`);
   const password = String(form.get('password') ?? '');
   if (password.length < 6 || password.length > 100) back('New password must be at least 6 characters.');
   if (password !== String(form.get('password2') ?? '')) back('The two new passwords are not the same.');

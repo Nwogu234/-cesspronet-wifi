@@ -24,6 +24,6 @@ const link = await p.textContent('code'); ok(link?.includes('/reset-password?t='
 const q = await (await b.newContext()).newPage(); await q.goto(link);
 await q.fill('input[name=password]', 'brandnewpass99'); await q.fill('input[name=password2]', 'brandnewpass99');
 await q.getByRole('button').last().click(); await q.waitForLoadState('networkidle');
-ok(q.url().includes('/my-plan'), 'team reset link sets a new password');
+ok(q.url().includes('/profile'), 'team reset link sets a new password');
 const r = await (await b.newContext()).newPage(); await r.goto(link); ok(!(await r.$('input[name=password2]')), 'link works once only');
 await b.close(); await db.end();

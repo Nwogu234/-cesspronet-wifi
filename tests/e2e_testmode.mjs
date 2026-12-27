@@ -9,7 +9,7 @@ const B = 'http://localhost:3111';
 const sql = (s) => execFileSync('psql', [process.env.DATABASE_URL, '-Atc', s]).toString().trim();
 const ok = (c, m) => { console.log(c ? 'PASS' : 'FAIL', m); if (!c) process.exitCode = 1; };
 const browser = await chromium.launch();
-const card = (page, plan) => page.locator('.card.plan', { hasText: plan });
+const card = (page, plan) => page.locator('.plan-row', { hasText: plan });
 
 // --- a guest never sees test stock
 const guest = await (await browser.newContext()).newPage();
@@ -44,7 +44,7 @@ ok(sql(`select is_test from orders where reference='${ref}'`) === 't', 'order is
 ok((await guest.goto(`${B}/pay/fake?reference=${ref}`)).status() === 404, 'a non-staff browser cannot open the pretend page for a test order');
 await s.getByRole('button', { name: 'Pay (pretend)' }).click();
 await s.waitForURL(/\/pay\/callback/); await s.waitForLoadState('networkidle');
-const code = (await s.textContent('.code')).trim();
+const code = (await s.textContent('.ticket-code')).trim();
 ok(/^DEMO[123]$/.test(code), `test purchase gives a test code: ${code}`);
 await s.goto(`${B}/my-plan`);
 ok((await s.textContent('main')).includes(code), 'My plan shows the test order in test mode');
