@@ -53,6 +53,18 @@ export async function clearFlag(tokenHash: string) {
   await redis(['DEL', key(tokenHash)]);
 }
 
+/**
+ * True when the worker has not collected its flag for over a minute, although it checks about every 12 seconds:
+ * the server link is stuck or down. Read before raising a new flag (one extra command per panel check).
+ */
+export async function workerBehind(): Promise<boolean> {
+  const [v, ttl] = await Promise.all([redis(['GET', WORKER_KEY]), redis(['TTL', WORKER_KEY])]);
+  if (typeof ttl !== 'number' || ttl < 0) return false;
+  if (v === 'r') return 300 - ttl > 60;
+  if (v === 'c') return 86400 - ttl > 60;
+  return false;
+}
+
 /** The worker's check: what is waiting, taken in one step so a flag raised from now on is seen next time. */
 export async function takeWorkerFlag(): Promise<string | null> {
   const v = await redis(['GETDEL', WORKER_KEY]);
