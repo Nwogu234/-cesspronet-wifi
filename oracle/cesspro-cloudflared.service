@@ -13,7 +13,7 @@ ConditionPathExists=/etc/cesspro/cloudflared/tunnel.json
 DynamicUser=yes
 # The tunnel secret stays root-only (0600); systemd hands this one service a private copy (%d).
 LoadCredential=tunnel.json:/etc/cesspro/cloudflared/tunnel.json
-ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel --config /etc/cesspro/cloudflared/config.yml --credentials-file %d/tunnel.json run
+ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel --metrics 127.0.0.1:0 --config /etc/cesspro/cloudflared/config.yml --credentials-file %d/tunnel.json run
 Restart=always
 RestartSec=10
 NoNewPrivileges=yes

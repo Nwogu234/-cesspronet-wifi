@@ -148,14 +148,18 @@ the reviewed commit first. Before step 1: Cloudflare account 2FA on, and cesspro
    cloudflared tunnel --config /etc/cesspro/cloudflared/config.yml ingress validate
    ```
 4. Point each printed hostname at the tunnel: `cloudflared tunnel route dns cesspro-routers router-<slug>.cesspronet.com`.
-5. Access BEFORE the service starts. In Cloudflare Zero Trust, make one self-hosted Access application per
-   hostname: deny by default, allow exactly CLEMENCE's and Paschal's emails, session 8 hours or less.
+5. Access BEFORE the service starts. In Cloudflare Zero Trust, make ONE self-hosted Access application for the
+   wildcard `router-*.cesspronet.com` (so a router added later is covered at once): deny by default, allow exactly
+   CLEMENCE's and Paschal's emails, session 8 hours or less.
 6. Start it:
    ```bash
    sudo install -m 644 oracle/cesspro-cloudflared.service /etc/systemd/system/cesspro-cloudflared.service
    sudo systemctl daemon-reload && sudo systemctl enable --now cesspro-cloudflared
    systemctl is-active cesspro-cloudflared cesspro-worker
+   sudo ss -ltnp | grep cloudflared        # only 127.0.0.1 may be listed (its metrics port)
    ```
+   If cloudflared refuses a router's certificate, put that router's cesspro-ca cert in its caPool instead. Never
+   noTLSVerify.
 7. Remove the account-wide login file: `rm ~/.cloudflared/cert.pem ~/.cloudflared/<tunnel id>.json`. It is only
    needed to create tunnels or DNS routes. Log in again if that's ever needed.
 8. Test from a phone that is not on a lodge WiFi. Without the Access login, nothing loads. After it, WebFig loads.
