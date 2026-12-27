@@ -5,7 +5,9 @@ import { ordersForCustomer, type OrderView } from '@/lib/orders';
 import { testMode } from '@/lib/mode';
 import { balance } from '@/lib/points';
 import { vapidPublicKey } from '@/lib/push';
+import { activeLodges, currentLodge } from '@/lib/lodge-choice';
 import { Notices } from '../notices';
+import { LodgeAsk, LodgeBar } from '../remember-lodge';
 import { PushOptIn } from '../push-optin';
 import { CopyCode } from '../copy-code';
 import { UsagePanel, usageOf, usageShort } from './usage';
@@ -24,22 +26,29 @@ export default async function MyWifi() {
   const test = await testMode();
   const [orders, pts] = await Promise.all([ordersForCustomer(customer.id, test), balance(customer.id, test)]);
   const key = vapidPublicKey();
-  const lodgeIds = [...new Set(orders.map((o) => o.lodge_id))];
+  // Everything is about the guest's lodge (CLEMENCE, 27 Dec): the one on this phone, else their main lodge. None: ask first.
+  const lodge = await currentLodge(customer.id);
+  const here = lodge ? orders.filter((o) => o.lodge_id === lodge.id) : [];
+  // Codes bought at other lodges never vanish: they sit behind a small "Codes from other lodges" link.
+  const elsewhere = lodge ? orders.filter((o) => o.lodge_id !== lodge.id) : orders;
   // The big ticket shows the plan in use right now, or else the newest one. Everything else is listed below, newest first.
   // CessPoints free-day vouchers are listed on the CessPoints page; the big ticket prefers a bought plan unless a voucher is in use.
-  const latest = orders.find((o) => usageOf(o).kind === 'active') ?? orders.find((o) => !o.use_by) ?? orders[0];
-  const earlier = orders.filter((o) => o !== latest);
+  const latest = here.find((o) => usageOf(o).kind === 'active') ?? here.find((o) => !o.use_by) ?? here[0];
+  const earlier = here.filter((o) => o !== latest);
   return (
     <>
       <h1 className="page-title">My WiFi</h1>
-      <Notices lodgeIds={lodgeIds} />
+      {lodge && <LodgeBar name={lodge.name} />}
+      <Notices lodgeIds={lodge ? [lodge.id] : []} />
 
-      {!latest && (
+      {!lodge && <LodgeAsk lodges={await activeLodges()} />}
+
+      {lodge && !latest && (
         <div className="empty">
           <div className="empty-ico" aria-hidden="true">📶</div>
-          <b>No codes yet</b>
+          <b>{lodge ? `No codes for ${lodge.name} yet` : 'No codes yet'}</b>
           <p className="muted">Your codes are saved here.</p>
-          <Link className="btn" href="/wifi">Buy a plan</Link>
+          <Link className="btn" href={lodge ? `/l/${lodge.slug}` : '/wifi'}>Buy a plan</Link>
         </div>
       )}
 
@@ -80,9 +89,28 @@ export default async function MyWifi() {
 
       {earlier.length > 0 && (
         <>
-          <div className="section-head"><h2>All your plans</h2><span className="muted">{earlier.length} earlier</span></div>
+          <div className="section-head"><h2>Earlier plans</h2><span className="muted">{earlier.length}</span></div>
+          <PlanList orders={earlier} />
+        </>
+      )}
+
+      {elsewhere.length > 0 && (
+        <details className="other-lodges">
+          <summary>{lodge ? `Codes from other lodges (${elsewhere.length})` : `Your codes (${elsewhere.length})`}</summary>
+          <PlanList orders={elsewhere} />
+        </details>
+      )}
+
+      {key && <PushOptIn publicKey={key} lodge={lodge?.slug} compact />}
+      {lodge && latest && <p className="center"><Link className="btn alt" href={`/l/${lodge.slug}`}>Buy another plan</Link></p>}
+    </>
+  );
+}
+
+function PlanList({ orders }: { orders: OrderView[] }) {
+  return (
           <div className="list-group">
-            {earlier.map((o) => (
+            {orders.map((o) => (
               <details className="list-row code-row" key={o.id}>
                 <summary>
                   <span className="list-txt"><b>{o.use_by ? 'Free day' : o.plan_name} · {o.lodge_name}</b><small>{[usageShort(usageOf(o)), when(o.paid_at ?? o.created_at)].filter(Boolean).join(' · ')}</small></span>
@@ -98,11 +126,5 @@ export default async function MyWifi() {
               </details>
             ))}
           </div>
-        </>
-      )}
-
-      {key && <PushOptIn publicKey={key} lodge={orders[0]?.lodge_slug} compact />}
-      {latest && <p className="center"><Link className="btn alt" href={`/l/${latest.lodge_slug}`}>Buy another plan</Link></p>}
-    </>
   );
 }

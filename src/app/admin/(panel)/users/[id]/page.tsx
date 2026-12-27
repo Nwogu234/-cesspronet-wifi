@@ -5,7 +5,8 @@ import { one, q } from '@/lib/db';
 import { ago, naira, when } from '@/lib/format';
 import { testMode } from '@/lib/mode';
 import { ordersForCustomer } from '@/lib/orders';
-import { balance, mainLodge } from '@/lib/points';
+import { balance } from '@/lib/points';
+import { mainLodge } from '@/lib/lodge-choice';
 import { UsagePanel, usageOf, usageShort } from '@/app/my-plan/usage';
 import { adjustPoints, setMainLodge } from '../../../ambassador-actions';
 
@@ -50,7 +51,7 @@ export default async function UserPage({ params, searchParams }: { params: Promi
          from orders o join codes k on k.id = o.code_id join lodges l on l.id = o.lodge_id join routers r on r.lodge_id = o.lodge_id
          join router_sessions rs on rs.router_id = r.id and rs.user_name = k.code
         where o.customer_id = $1 and o.status = 'fulfilled' and o.is_test = $2`, [id, test]),
-    mainLodge(id, test),
+    mainLodge(id),
     q<{ id: string; name: string }>(`select id, name from lodges order by name`),
   ]);
   const paid = orders.filter((o) => o.status === 'fulfilled');
@@ -149,7 +150,7 @@ export default async function UserPage({ params, searchParams }: { params: Promi
         <>
           {sp.pts && <div className="note">{sp.pts}</div>}
           <p className="muted">{points.points.toLocaleString('en-NG')} CessPoints now{test ? ' (test points)' : ''}. Each lot lasts 90 days.</p>
-          <p className="muted">Main lodge (points only work here): <strong>{main?.name ?? 'none yet, set by their first plan'}</strong>{main && !main.set_by_staff ? ' (first plan)' : ''}.</p>
+          <p className="muted">Main lodge (points only work here): <strong>{main?.name ?? 'not chosen yet'}</strong>.</p>
           <div className="scroll"><table>
             <thead><tr><th>What</th><th>Points</th><th>When</th><th>Left</th><th>Reason</th></tr></thead>
             <tbody>
@@ -179,8 +180,8 @@ export default async function UserPage({ params, searchParams }: { params: Promi
               <h2>Main lodge</h2>
               <input type="hidden" name="customer_id" value={c.id} />
               <label>Points only work at</label>
-              <select name="lodge_id" defaultValue={main?.set_by_staff ? main.id : ''}>
-                <option value="">First lodge they bought at</option>
+              <select name="lodge_id" required defaultValue={main?.id ?? ''}>
+                <option value="" disabled>Choose a lodge</option>
                 {lodges.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
               <p style={{ marginBottom: 0 }}><button className="alt">Save main lodge</button></p>

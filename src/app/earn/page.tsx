@@ -8,7 +8,9 @@ import { label } from '@/lib/services';
 import { joinAmbassadors, saveBank } from './actions';
 import { testMode } from '@/lib/mode';
 import { ordersForCustomer } from '@/lib/orders';
-import { balance, history, mainLodge, rewards, vouchers, POINTS_DAYS, VOUCHER_MAX_DAYS, VOUCHER_USE_DAYS, type Voucher } from '@/lib/points';
+import { balance, history, rewards, vouchers, POINTS_DAYS, VOUCHER_MAX_DAYS, VOUCHER_USE_DAYS, type Voucher } from '@/lib/points';
+import { activeLodges, chosenLodge, mainLodge } from '@/lib/lodge-choice';
+import { LodgeAsk, LodgeBar } from '../remember-lodge';
 
 export const metadata: Metadata = {
   title: 'Earn · CessPoints and Cesspro Ambassadors',
@@ -154,14 +156,19 @@ export default async function Earn({ searchParams }: { searchParams: Promise<{ e
 /** The CessPoints tab: balance, progress to a free plan, swap points, and history. Moved here from My plan. */
 async function Points({ customerId, message }: { customerId: string | null; message?: string }) {
   const test = await testMode();
-  const offers = await rewards(test);
+  // Points are used at the main lodge only (CLEMENCE, 27 Dec); the balance is the same everywhere.
+  // The bar shows the lodge being looked at; free plans come from the main lodge, else that lodge.
+  const [allOffers, viewing, main] = await Promise.all([rewards(test), chosenLodge(), customerId ? mainLodge(customerId) : Promise.resolve(null)]);
+  const shown = viewing ?? main;
+  const lodge = main ?? viewing;
+  const offers = lodge ? allOffers.filter((o) => o.lodge_id === lodge.id) : allOffers;
   const cheapest = offers.length ? Math.min(...offers.map((o) => o.points_cost)) : null;
   const howTo = (
     <>
       <h2>How CessPoints work</h2>
       <div className="list-group">
         <div className="list-row"><span className="list-ico">🛒</span><span className="list-txt"><b>Buy any WiFi plan</b><small>1 point for every ₦10 you spend.</small></span></div>
-        <div className="list-row"><span className="list-ico">🎁</span><span className="list-txt"><b>Add free days to your next plan</b><small>{cheapest ? `${cheapest.toLocaleString()} points = 1 free day, up to ${VOUCHER_MAX_DAYS} with one plan, at your main lodge (where you bought your first plan).` : 'Free days appear here when Cesspro offers them.'}</small></span></div>
+        <div className="list-row"><span className="list-ico">🎁</span><span className="list-txt"><b>Add free days to your next plan</b><small>{cheapest ? `${cheapest.toLocaleString()} points = 1 free day, up to ${VOUCHER_MAX_DAYS} with one plan, at your main lodge.` : 'Free days appear here when Cesspro offers them.'}</small></span></div>
         <div className="list-row"><span className="list-ico">⏳</span><span className="list-txt"><b>Use them within {POINTS_DAYS} days</b><small>Each lot of points lasts {POINTS_DAYS} days from the day you earn it.</small></span></div>
       </div>
     </>
@@ -179,10 +186,12 @@ async function Points({ customerId, message }: { customerId: string | null; mess
       </>
     );
   }
-  const [pts, ptsHistory, mine, main] = await Promise.all([balance(customerId, test), history(customerId, test), vouchers(customerId, test), mainLodge(customerId, test)]);
+  const [pts, ptsHistory, mine] = await Promise.all([balance(customerId, test), history(customerId, test), vouchers(customerId, test)]);
   const pct = cheapest ? Math.min(100, (pts.points / cheapest) * 100) : 0;
   return (
     <>
+      {shown ? <LodgeBar name={shown.name} /> : <LodgeAsk lodges={await activeLodges()} />}
+      {main && viewing && main.id !== viewing.id && <div className="note">Your points work at your main lodge, {main.name}.</div>}
       <section className="earn-hero" id="points">
         <p className="earn-k">Your CessPoints</p>
         <div className="earn-big">{pts.points.toLocaleString()}</div>

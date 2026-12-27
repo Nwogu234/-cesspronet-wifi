@@ -4,6 +4,7 @@ import type { PoolClient } from 'pg';
 import { one, q, tx } from './db';
 import { LODGE_ON_PANEL } from './on-panel';
 import { flagCommands } from './router-flags';
+import { mainLodge } from './lodge-choice';
 
 /** CessPoints rules, approved by Clemence on 24 Dec 2026. */
 // 1 point per N10 of plan price (the service fee earns nothing).
@@ -79,20 +80,9 @@ export const VOUCHER_USE_DAYS = 30;  // a voucher must be started within this ma
  * Free days a buyer can add to the plan they are buying at this lodge: the lodge's points plan (the Day plan),
  * limited by points held, codes left and the cap. Null means: do not offer it.
  */
-/** The student's main lodge: the one staff set, else the first lodge where they bought a plan. Points are only used there. */
-export async function mainLodge(customerId: string, isTest = false): Promise<{ id: string; name: string; slug: string; set_by_staff: boolean } | null> {
-  return one(
-    `select l.id, l.name, l.slug, (c.main_lodge_id is not null) set_by_staff
-       from customers c
-       join lodges l on l.id = coalesce(c.main_lodge_id,
-         (select o.lodge_id from orders o where o.customer_id = c.id and o.status = 'fulfilled' and o.amount_kobo > 0
-             and o.use_by is null and o.is_test = $2 order by o.created_at limit 1))
-      where c.id = $1`, [customerId, isTest]);
-}
-
 export async function voucherOffer(customerId: string, lodgeId: string, isTest = false): Promise<(Reward & { max_days: number }) | null> {
   // Points are only for the main lodge; before a first plan there are no points to use anyway.
-  if ((await mainLodge(customerId, isTest))?.id !== lodgeId) return null;
+  if ((await mainLodge(customerId))?.id !== lodgeId) return null;
   const r = (await rewards(isTest)).find((x) => x.lodge_id === lodgeId);
   if (!r) return null;
   const [multi, pts] = await Promise.all([multiDayStock(lodgeId, isTest), balance(customerId, isTest)]);

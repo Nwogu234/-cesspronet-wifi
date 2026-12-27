@@ -51,6 +51,7 @@ await c.reload();
 ok(((await text(c)).match(/\+500/g) ?? []).length === 1, 'reloading the receipt does not add points again');
 await c.goto(`${B}/earn`);
 ok((await big(c)) === '500' && (await text(c)).includes('500 more points to a free day'), 'Earn: 500 points, 500 to go');
+ok((await c.textContent('.lodge-bar')).includes('Lospino D'), 'Earn: Lospino D chosen');
 await c.goto(`${B}/l/lospino-d`); await c.locator('.plan-row', { hasText: 'Weekly unlimited' }).getByRole('button', { name: 'Buy' }).click(); await c.waitForURL(/\/pay\/confirm/);
 ok(!(await c.locator('input[name=free_days]').count()), 'checkout shows nothing about free days with 500 points');
 await shot(c, 'points-500');
@@ -87,20 +88,20 @@ const spends = async () => (await db.query(`select count(*)::int n, coalesce(sum
 await toCheckout(c, 'Weekly unlimited');
 ok((await text(c)).includes('Add free days') && (await c.locator('input[name=free_days][value="1"]').count()) === 1 && !(await c.locator('input[name=free_days][value="2"]').count()), 'checkout offers 1 free day with 1,000 points, not 2');
 await shot(c, 'checkout-free-days');
-// main lodge: points only work at the first lodge Ada bought at (Lospino D), unless a Lord admin sets another
+// main lodge: points only work at Ada's main lodge (Lospino D, where she bought first), unless a Lord admin sets another
 const atBgl = async () => { await c.goto(`${B}/l/bgl-old`); await c.locator('.plan-row', { hasText: 'Day plan' }).getByRole('button', { name: 'Buy' }).click(); await c.waitForURL(/\/pay\/confirm/); return c.locator('input[name=free_days]').count(); };
 ok((await atBgl()) === 0, 'no free days at a lodge that is not her main lodge');
 await c.goto(`${B}/earn`);
 ok((await text(c)).includes('Points work at Lospino D only'), 'Earn names the main lodge');
 await lord.goto(`${B}/admin/users/${adaId}?tab=points`);
-ok((await text(lord)).includes('Lospino D (first plan)'), 'admin sees the main lodge from her first plan');
+ok((await text(lord)).includes('points only work here): Lospino D'), 'admin sees her main lodge');
 await lord.selectOption('select[name=lodge_id]', { label: 'BGL Old' }); await lord.getByRole('button', { name: 'Save main lodge' }).click(); await lord.waitForURL(/pts=Main/);
 ok((await atBgl()) > 0, 'after the admin moves her main lodge, BGL Old offers free days');
 await toCheckout(c, 'Weekly unlimited');
 ok(!(await c.locator('input[name=free_days]').count()), 'and Lospino D no longer does');
 await lord.goto(`${B}/admin/users/${adaId}?tab=points`);
-await lord.selectOption('select[name=lodge_id]', ''); await lord.getByRole('button', { name: 'Save main lodge' }).click(); await lord.waitForURL(/pts=Main/);
-ok((await db.query(`select main_lodge_id from customers where id = $1`, [adaId])).rows[0].main_lodge_id === null, 'admin set it back to the first lodge');
+await lord.selectOption('select[name=lodge_id]', { label: 'Lospino D' }); await lord.getByRole('button', { name: 'Save main lodge' }).click(); await lord.waitForURL(/pts=Main/);
+ok((await db.query(`select l.slug from customers c join lodges l on l.id = c.main_lodge_id where c.id = $1`, [adaId])).rows[0]?.slug === 'lospino-d', 'admin set it back to Lospino D');
 await helper.goto(`${B}/admin/users/${adaId}?tab=points`);
 ok(!(await helper.getByRole('button', { name: 'Save main lodge' }).count()), 'a plain admin cannot change the main lodge');
 await checkout(c, 'Weekly unlimited', 1);
