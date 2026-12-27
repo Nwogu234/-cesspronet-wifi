@@ -51,6 +51,8 @@ await c.reload();
 ok(((await text(c)).match(/\+500/g) ?? []).length === 1, 'reloading the receipt does not add points again');
 await c.goto(`${B}/earn`);
 ok((await big(c)) === '500' && (await text(c)).includes('500 more points to a free plan'), 'Earn: 500 points, 500 to go');
+// Everything is about the chosen lodge (CLEMENCE, 27 Dec): the buyer opened Lospino D, so only its free plans show.
+ok((await c.textContent('.lodge-bar')).includes('Lospino D') && !(await c.locator('.list-row', { hasText: 'BGL Old' }).count()), 'Earn: Lospino D chosen, BGL Old free plan hidden');
 await shot(c, 'points-500');
 
 // Lord admin adds points; a plain admin cannot see the form
@@ -66,7 +68,7 @@ ok((await text(lord)).includes('1,700 CessPoints'), 'Lord admin added 1,200 poin
 
 // redeem: two taps at once must not spend twice (1,700 points = one free day only)
 await c.goto(`${B}/earn`);
-const dayVal = await c.locator('#pts-plan option', { hasText: 'Lospino D: Day plan' }).getAttribute('value');
+const dayVal = await c.locator('#pts-plan option', { hasText: 'Day plan' }).getAttribute('value');
 await c.selectOption('#pts-plan', dayVal);
 const c2 = await cctx.newPage(); await c2.goto(`${B}/earn`); await c2.selectOption('#pts-plan', dayVal);
 await Promise.all([c.getByRole('button', { name: 'Use my points' }).click(), c2.getByRole('button', { name: 'Use my points' }).click()]);

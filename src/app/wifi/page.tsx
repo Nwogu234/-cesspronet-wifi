@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { q } from '@/lib/db';
+import { currentCustomer } from '@/lib/auth';
+import { LODGE_COOKIE, mainLodge } from '@/lib/lodge-choice';
 import { Notices } from '../notices';
 import { InstallPrompt } from '../pwa';
 
@@ -11,7 +13,9 @@ export const metadata: Metadata = { title: 'Cesspro Networks WiFi', description:
 export default async function Home({ searchParams }: { searchParams: Promise<{ choose?: string }> }) {
   const sp = await searchParams;
   const lodges = await q<{ name: string; slug: string }>('select name, slug from lodges where active order by name');
-  const remembered = (await cookies()).get('cw_lodge')?.value;
+  // The guest's lodge comes first (CLEMENCE, 27 Dec): the Plans tab opens straight on it. Phone first, then the account.
+  const customer = await currentCustomer();
+  const remembered = (await cookies()).get(LODGE_COOKIE)?.value ?? (customer ? (await mainLodge(customer.id))?.slug : undefined);
   if (!sp.choose && remembered && lodges.some((l) => l.slug === remembered)) redirect(`/l/${remembered}`);
   if (!sp.choose && lodges.length === 1) redirect(`/l/${lodges[0].slug}`);
   return (

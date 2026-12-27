@@ -5,6 +5,7 @@ import { one } from '@/lib/db';
 import { prettyPhone, telHref, contactDetails } from '@/lib/contact';
 import { vapidPublicKey } from '@/lib/push';
 import { PushOptIn } from '../push-optin';
+import { mainLodge, mainLodgeLocked } from '@/lib/lodge-choice';
 import { saveEmailPrefs } from '../my-plan/actions';
 import { changePassword, resendVerify, setEmail } from '../account-actions';
 
@@ -15,6 +16,7 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
   const customer = await requireCustomer('/profile');
   const prefs = await one<{ email_alerts: boolean; email_promos: boolean; email_verified_at: Date | null; created_at: Date }>(
     'select email_alerts, email_promos, email_verified_at, created_at from customers where id = $1', [customer.id]);
+  const [main, locked] = await Promise.all([mainLodge(customer.id), mainLodgeLocked(customer.id)]);
   const key = vapidPublicKey();
   const contact = contactDetails();
   const initials = customer.full_name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
@@ -29,6 +31,11 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
       {sp.reset && <div className="note ok">New password saved. Other phones were logged out.</div>}
 
       <h2 className="group-title">Account</h2>
+      <div className="card group lodge-main">
+        <span><small className="muted">Main lodge</small><b>{main?.name ?? 'Not chosen yet'}</b></span>
+        {main && locked ? <small className="muted">Your points work here. Ask us to change it.</small>
+          : <Link href="/wifi?choose=1" className="chip">{main ? 'Change' : 'Choose'}</Link>}
+      </div>
       <div className="card group" id="email">
         {sp.email && <div className="note">{sp.email}</div>}
         {!customer.email ? (

@@ -9,6 +9,8 @@ import { ordersForCustomer } from '@/lib/orders';
 import { balance, rewards } from '@/lib/points';
 import { Notices } from '../../notices';
 import { InstallPrompt } from '../../pwa';
+import { RememberLodge } from '../../remember-lodge';
+import { LODGE_COOKIE_DAYS } from '@/lib/lodge-choice';
 
 const MESSAGES: Record<string, string> = {
   out_of_stock: 'Sorry, that plan just sold out at this lodge. Please pick another plan.',
@@ -35,13 +37,13 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
        from plans p join ${test ? 'plan_stock_test' : 'plan_stock'} s on s.plan_id = p.id
       where p.lodge_id = $1 and p.active order by p.sort_order, p.price_kobo`, [lodge.id]);
   const [orders, pts, offers] = customer ? await Promise.all([ordersForCustomer(customer.id, test), balance(customer.id, test), rewards(test)]) : [[], null, []];
-  // The free plan to aim for: the cheapest reward at this lodge, else anywhere.
-  const here = offers.filter((o) => o.lodge_id === lodge.id);
-  const goal = Math.min(...(here.length ? here : offers).map((o) => o.points_cost), Infinity);
+  // The free plan to aim for: the cheapest reward at this lodge (other lodges' plans are never shown here).
+  const goal = Math.min(...offers.filter((o) => o.lodge_id === lodge.id).map((o) => o.points_cost), Infinity);
   const latest = orders.find((o) => o.lodge_id === lodge.id && o.status === 'fulfilled' && o.code && o.code_state !== 'revoked');
   const first = customer?.full_name.split(/\s+/)[0];
   return (
     <>
+      <RememberLodge slug={slug} days={LODGE_COOKIE_DAYS} loggedIn={Boolean(customer)} />
       <section className="app-hello">
         <div>
           <p className="app-hello-sub">{customer ? `${greeting()}, ${first}` : 'Welcome'}</p>
