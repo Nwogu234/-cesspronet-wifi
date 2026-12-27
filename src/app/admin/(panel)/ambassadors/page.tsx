@@ -7,13 +7,24 @@ import { approveCommission, cancelCommission, markCommissionPaid, setAmbassadorS
 
 type Row = {
   id: string; code: string; status: string; created_at: Date; full_name: string; phone: string | null; email: string | null;
-  bank_name: string | null; account_number: string | null; account_name: string | null; leads: number; won: number; owed: string | null; paid: string | null;
+  bank_name: string | null; account_number: string | null; account_name: string | null; bank_changed_at: Date | null; leads: number; won: number; owed: string | null; paid: string | null;
 };
 type Commission = {
   id: string; status: string; rule: string; basis_kobo: string; rate_bp: number; amount_kobo: string; payable_from: Date; note: string | null;
   approved_at: Date | null; paid_at: Date | null; transfer_ref: string | null; job_id: string; job_title: string; code: string; full_name: string;
-  bank_name: string | null; account_number: string | null; account_name: string | null;
+  bank_name: string | null; account_number: string | null; account_name: string | null; bank_changed_at: Date | null;
 };
+
+const DAY = 86400_000;
+/** Full account numbers are for Lord admins, who send the transfers. Everyone else sees the last 4 digits. */
+const acct = (n: string, lord: boolean) => (lord ? n : `••••••${n.slice(-4)}`);
+/** Bank details added or changed in the last 14 days: shown in red beside the payout buttons. */
+function BankChanged({ at }: { at: Date | null }) {
+  if (!at) return null;
+  const days = Math.floor((Date.now() - new Date(at).getTime()) / DAY);
+  if (days >= 14) return null;
+  return <div className="note bad">Bank details were added or changed {days === 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`}. Check with the ambassador by phone before paying.</div>;
+}
 
 const STATUS_WORDS: Record<string, string> = { waiting: 'Waiting', approved: 'Approved, to pay', paid: 'Paid', cancelled: 'Cancelled' };
 const STATUS_TAG: Record<string, string> = { waiting: 'warn', approved: 'warn', paid: 'ok', cancelled: 'bad' };
@@ -24,11 +35,11 @@ export default async function Ambassadors({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const tab = sp.tab === 'people' ? 'people' : 'pay';
   const commissions = tab === 'pay' ? await q<Commission>(
-    `select c.*, j.title job_title, a.code, cu.full_name, a.bank_name, a.account_number, a.account_name
+    `select c.*, j.title job_title, a.code, cu.full_name, a.bank_name, a.account_number, a.account_name, a.bank_changed_at
        from commissions c join service_jobs j on j.id = c.job_id join ambassadors a on a.id = c.ambassador_id join customers cu on cu.id = a.customer_id
       order by array_position(array['approved','waiting','paid','cancelled'], c.status), c.payable_from limit 300`) : [];
   const people = tab === 'people' ? await q<Row>(
-    `select a.id, a.code, a.status, a.created_at, cu.full_name, cu.phone, cu.email, a.bank_name, a.account_number, a.account_name,
+    `select a.id, a.code, a.status, a.created_at, cu.full_name, cu.phone, cu.email, a.bank_name, a.account_number, a.account_name, a.bank_changed_at,
             (select count(*)::int from service_leads l where l.ambassador_id = a.id) leads,
             (select count(*)::int from service_leads l where l.ambassador_id = a.id and l.status = 'won') won,
             (select sum(amount_kobo) from commissions c where c.ambassador_id = a.id and c.status in ('waiting','approved')) owed,
@@ -71,8 +82,9 @@ export default async function Ambassadors({ searchParams }: { searchParams: Prom
                   {c.note && <><br />Note: {c.note}</>}
                 </p>
                 {(c.status === 'approved' || c.status === 'waiting') && (
-                  <p>Pay to: {c.account_number ? <strong>{c.account_name}, {c.bank_name}, {c.account_number}</strong> : <span className="tag warn">No bank details yet</span>}</p>
+                  <p>Pay to: {c.account_number ? <strong>{c.account_name}, {c.bank_name}, {acct(c.account_number, lord)}</strong> : <span className="tag warn">No bank details yet</span>}</p>
                 )}
+                {lord && (c.status === 'approved' || (c.status === 'waiting' && ready)) && <BankChanged at={c.bank_changed_at} />}
                 {lord && c.status === 'waiting' && ready && (
                   <form action={approveCommission} className="row">
                     <input type="hidden" name="id" value={c.id} />
@@ -117,7 +129,7 @@ export default async function Ambassadors({ searchParams }: { searchParams: Prom
                   <td style={{ fontVariantNumeric: 'tabular-nums' }}>{p.won}</td>
                   <td style={{ fontVariantNumeric: 'tabular-nums' }}>{naira(Number(p.owed ?? 0))}</td>
                   <td style={{ fontVariantNumeric: 'tabular-nums' }}>{naira(Number(p.paid ?? 0))}</td>
-                  <td>{p.account_number ? `${p.account_name}, ${p.bank_name}, ${p.account_number}` : <span className="muted">Not given</span>}</td>
+                  <td>{p.account_number ? `${p.account_name}, ${p.bank_name}, ${acct(p.account_number, lord)}` : <span className="muted">Not given</span>}</td>
                   <td>{lord && (
                     <form action={setAmbassadorStatus}>
                       <input type="hidden" name="id" value={p.id} />

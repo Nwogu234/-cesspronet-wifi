@@ -148,7 +148,9 @@ ok(!(await lord.getByRole('button', { name: 'Approve' }).count()), 'cannot appro
 await db.query(`update commissions set payable_from = now() - interval '1 minute'`);
 await helper.goto(`${B}/admin/ambassadors`);
 ok((await text(helper)).includes('₦40,000') && !(await helper.getByRole('button', { name: 'Approve' }).count()), 'plain admin sees it but cannot approve');
+ok(!(await text(helper)).includes('8033334444') && (await text(helper)).includes('••••••4444'), 'plain admin sees only the last 4 digits of the account');
 await lord.goto(`${B}/admin/ambassadors`);
+ok((await text(lord)).includes('8033334444') && (await text(lord)).includes('Bank details were added or changed today'), 'Lord admin sees the full account and the recent-change warning');
 await shot(lord, 'admin-commissions');
 await lord.getByRole('button', { name: 'Approve' }).click(); await lord.waitForURL(/saved=1/);
 await lord.fill('input[name=transfer_ref]', 'TRF-E2E-1');

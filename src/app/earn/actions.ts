@@ -24,6 +24,8 @@ export async function saveBank(form: FormData) {
   const fail = (m: string) => redirect('/earn?e=' + encodeURIComponent(m) + '#bank');
   if (!bank || !name) fail('Enter the bank and the name on the account.');
   if (!/^\d{10}$/.test(number)) fail('A Nigerian account number has 10 digits.');
-  await q('update ambassadors set bank_name = $2, account_number = $3, account_name = $4, updated_at = now() where id = $1', [a.id, bank, number, name]);
+  await q(`update ambassadors set bank_name = $2, account_number = $3, account_name = $4, updated_at = now(),
+                  bank_changed_at = case when (bank_name, account_number, account_name) is distinct from ($2, $3, $4) then now() else bank_changed_at end
+            where id = $1`, [a.id, bank, number, name]);
   redirect('/earn?bank=1#bank');
 }
