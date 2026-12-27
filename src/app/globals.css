@@ -560,3 +560,7 @@ details.list-row > .code-row-body { padding:0 16px 14px; }
 .usage-checked { margin:8px 0 0; font-size:.76rem; color:var(--muted); }
 .usage-none { margin:14px 0 0; font-size:.84rem; color:var(--muted); }
 .usage-none.dark { color:rgba(230,236,255,.72); text-align:center; }
+/* Users: plan cards on one user's page */
+.user-plans { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; }
+.user-plans .card { margin:0; }
+.user-plans .usage { margin:0; }
