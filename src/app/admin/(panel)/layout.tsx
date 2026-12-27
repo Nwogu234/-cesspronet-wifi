@@ -12,7 +12,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const admin = await requireAdmin();
   const test = await testMode();
   const T = modeSql(test);
-  const [newLeads, refunds, disable, toPay, flags] = await Promise.all([
+  const [newLeads, refunds, disable, toPay, flags, toCheck] = await Promise.all([
     count(`select count(*)::int n from service_leads where status = 'new'`),
     count(`select count(*)::int n from orders where is_test = ${T} and status = 'refund_needed'`),
     count(`select count(*)::int n from disable_tasks t join codes c on c.id = t.code_id where c.is_test = ${T} and t.done_at is null`),
@@ -20,6 +20,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     isLordAdmin(admin) ? count(`select count(*)::int n from commissions where status = 'approved' or (status = 'waiting' and payable_from <= now())`) : Promise.resolve(0),
     // codes found on a router with no sale, not yet looked at
     isLordAdmin(admin) ? count(`select count(*)::int n from code_flags where resolved_at is null and exists (select 1 from admins where id = $1 and gets_security_alerts)`, [admin.id]) : Promise.resolve(0),
+    // leads Muse found online, waiting to be checked
+    count(`select count(*)::int n from found_leads where status = 'to_check'`),
   ]);
   // Eight sections, each with a few tabs. Before this, all fifteen pages sat in the menu at once.
   const sections: Section[] = [
@@ -45,6 +47,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     ] },
     { key: 'services', label: 'Services', icon: 'tools', tabs: [
       { href: '/admin/leads', label: 'Leads', badge: newLeads },
+      { href: '/admin/found-leads', label: 'Found online', badge: toCheck },
       { href: '/admin/jobs', label: 'Jobs' },
       { href: '/admin/ambassadors', label: 'Ambassadors', badge: toPay },
     ] },

@@ -160,10 +160,11 @@ export async function checkStuckPayments(lodgeId: string) {
 /** The 7am summary: last 24 hours, anything still wrong, and every alert that waited overnight. */
 export async function sendMorningSummary(): Promise<{ sent: boolean; waiting: number }> {
   await checkQuietRouters(undefined, true); // catches a router missed by the quick check
-  const stats = await one<{ sales: number; naira: number; leads: number }>(
+  const stats = await one<{ sales: number; naira: number; leads: number; to_check: number }>(
     `select (select count(*)::int from orders where status = 'fulfilled' and not is_test and paid_at > now() - interval '24 hours') sales,
             (select coalesce(sum(amount_kobo), 0)::bigint / 100 from orders where status = 'fulfilled' and not is_test and paid_at > now() - interval '24 hours') naira,
-            (select count(*)::int from service_leads where created_at > now() - interval '24 hours') leads`);
+            (select count(*)::int from service_leads where created_at > now() - interval '24 hours') leads,
+            (select count(*)::int from found_leads where status = 'to_check') to_check`);
   const quiet = await q<{ lodge: string; last_seen_at: Date }>(
     `select l.name lodge, r.last_seen_at from routers r join lodges l on l.id = r.lodge_id
       where l.active and r.offline_alerted_at is not null order by l.name`);
@@ -184,6 +185,7 @@ export async function sendMorningSummary(): Promise<{ sent: boolean; waiting: nu
     const lines: string[] = [];
     if (audience === 'team') {
       lines.push(`Last 24 hours: ${stats?.sales ?? 0} plans sold (₦${Number(stats?.naira ?? 0).toLocaleString('en-NG')}), ${stats?.leads ?? 0} new leads.`);
+      if (stats?.to_check) lines.push(`Found online: ${stats.to_check} lead${stats.to_check === 1 ? '' : 's'} waiting to be checked (Services > Found online).`);
       lines.push(quiet.length ? `Not reporting now: ${quiet.map((r) => `${r.lodge} (since ${lagosTime(r.last_seen_at)})`).join(', ')}.` : 'All routers reporting.');
       if (low.length) lines.push(`Codes running low: ${low.map((s) => `${s.lodge} ${s.plan} (${s.left})`).join(', ')}.`);
     }

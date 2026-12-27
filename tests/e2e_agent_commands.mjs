@@ -18,7 +18,7 @@ const p = await (await browser.newContext()).newPage();
 await p.goto(`${B}/admin/login`); await p.fill('#email', 'owner@test.local'); await p.fill('#password', 'ownerpass123');
 await p.getByRole('button', { name: 'Log in' }).click(); await p.waitForURL(/\/admin$/);
 await p.goto(`${B}/admin/team`); await p.fill('input[name=name]', 'Muse2'); await submit(p, 'Make agent account');
-await p.locator('.card', { hasText: 'Muse2' }).getByRole('button', { name: 'Make a key' }).click(); await p.waitForURL(/saved=/);
+await p.locator('.card', { hasText: 'Muse2' }).getByRole('button', { name: 'Make a full key' }).click(); await p.waitForURL(/saved=/);
 const key = (await p.textContent('.note.warn code')).trim();
 // router key and command history moved to their own tabs in the admin redesign
 await p.goto(`${B}/admin/routers/${LODGE}?tab=settings`); await submit(p, /router key/);

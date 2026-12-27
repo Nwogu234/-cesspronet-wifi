@@ -18,7 +18,9 @@ export function newAgentApiToken(): { token: string; hash: string } {
 }
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
-export type AgentCaller = { tokenId: string; adminId: string; name: string };
+/** 'full' = everything agents may do; 'leads' = only adding found leads (POST /api/agent/leads). */
+export type AgentScope = 'full' | 'leads';
+export type AgentCaller = { tokenId: string; adminId: string; name: string; scope: AgentScope };
 
 function clientIp(req: NextRequest): string | null {
   // Vercel puts the caller's address first in x-forwarded-for.
@@ -29,8 +31,10 @@ function clientIp(req: NextRequest): string | null {
 /**
  * Runs an agent route. Checks the kill switch, the token (hash, not revoked, not expired, account is an active
  * agent) and the rate limit, then logs the call in agent_calls whatever the outcome (for a well-formed token).
+ * A 'leads' key is refused (403) on every route unless the route passes `{ leadsKey: true }`.
  */
-export async function withAgent(req: NextRequest, handler: (caller: AgentCaller) => Promise<NextResponse>): Promise<NextResponse> {
+export async function withAgent(req: NextRequest, handler: (caller: AgentCaller) => Promise<NextResponse>,
+  opts: { leadsKey?: boolean } = {}): Promise<NextResponse> {
   const ip = clientIp(req);
   const path = new URL(req.url).pathname.slice(0, 200);
   if (!agentApiEnabled()) return NextResponse.json({ error: 'agent access is switched off' }, { status: 503 });
@@ -38,8 +42,8 @@ export async function withAgent(req: NextRequest, handler: (caller: AgentCaller)
   // A malformed header is refused without touching the database or the log.
   if (!m) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   const hash = sha256(m[1]);
-  const row = await one<{ id: string; admin_id: string; token_hash: string; name: string }>(
-    `select t.id, t.admin_id, t.token_hash, a.full_name name
+  const row = await one<{ id: string; admin_id: string; token_hash: string; name: string; scope: AgentScope }>(
+    `select t.id, t.admin_id, t.token_hash, a.full_name name, t.scope
        from agent_tokens t join admins a on a.id = t.admin_id
       where t.token_hash = $1 and t.revoked_at is null and t.expires_at > now() and a.role = 'agent' and a.active`, [hash]);
   const good = row && timingSafeEqual(Buffer.from(row.token_hash), Buffer.from(hash));
@@ -47,6 +51,11 @@ export async function withAgent(req: NextRequest, handler: (caller: AgentCaller)
     'insert into agent_calls (token_id, admin_id, ip, method, path, status) values ($1, $2, $3, $4, $5, $6)',
     [good ? row!.id : null, good ? row!.admin_id : null, ip, req.method.slice(0, 10), path, status]).catch(() => {});
   if (!good) { await log(401); return NextResponse.json({ error: 'unauthorized' }, { status: 401 }); }
+  // Default deny: anything but a full key only works where the route says so.
+  if (row!.scope !== 'full' && !(row!.scope === 'leads' && opts.leadsKey)) {
+    await log(403);
+    return NextResponse.json({ error: 'this key can only add leads' }, { status: 403 });
+  }
 
   const rate = await one<{ per_min: number; per_hour: number }>(
     `select count(*) filter (where at > now() - interval '1 minute')::int per_min, count(*)::int per_hour
@@ -58,7 +67,7 @@ export async function withAgent(req: NextRequest, handler: (caller: AgentCaller)
   await q('update agent_tokens set last_used_at = now(), last_used_ip = $2 where id = $1', [row!.id, ip]);
   let res: NextResponse;
   try {
-    res = await handler({ tokenId: row!.id, adminId: row!.admin_id, name: row!.name });
+    res = await handler({ tokenId: row!.id, adminId: row!.admin_id, name: row!.name, scope: row!.scope });
   } catch (e) {
     console.error('[agent] route failed', path, e);
     res = NextResponse.json({ error: 'server error' }, { status: 500 });

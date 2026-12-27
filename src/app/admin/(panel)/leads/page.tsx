@@ -57,6 +57,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
               <strong>{l.name}</strong>{l.organisation && <span className="muted"> · {l.organisation}</span>}{' '}
               <span className={`tag ${LEAD_TAG[l.status]}`}>{label(l.status)}</span>
               {l.source === 'manual' && <> <span className="tag">Added by hand</span></>}
+              {l.source === 'found' && <> <span className="tag ok">Found online</span></>}
               {l.amb_code && <> <span className="tag ok">From ambassador {l.amb_code}</span></>}
               <span className="muted"> · {l.services.join(', ') || 'No service ticked'} · {when(l.created_at)}</span>
             </summary>

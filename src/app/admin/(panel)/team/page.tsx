@@ -4,9 +4,9 @@ import { normalisePhone, when } from '@/lib/format';
 import { siteUrl } from '@/lib/paystack';
 import { cookies } from 'next/headers';
 import { AGENT_TOKEN_COOKIE, agentApiEnabled } from '@/lib/agent';
-import { changeAdmin, createAgent, grantAdmin, issueAgentKey, resetTwoStep, restartAgent, setAlerts, stopAgent, teamResetLink } from '../../team-actions';
+import { changeAdmin, createAgent, grantAdmin, issueAgentKey, resetTwoStep, restartAgent, setAlerts, setLeadApprover, stopAgent, teamResetLink } from '../../team-actions';
 
-type Member = { id: string; name: string; email: string; role: string; active: boolean; linked: boolean; totp: boolean; alerts: boolean; sec: boolean;
+type Member = { id: string; name: string; email: string; role: string; active: boolean; linked: boolean; totp: boolean; alerts: boolean; sec: boolean; okLeads: boolean;
   granted_at: Date | null; granted_by: string | null };
 type Found = { id: string; full_name: string; email: string | null; phone: string | null; admin_role: string | null; admin_active: boolean | null };
 
@@ -15,7 +15,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
   const sp = await searchParams;
   const members = await q<Member>(
     `select a.id, coalesce(c.full_name, a.full_name) name, coalesce(c.email, a.email) email, a.role, a.active,
-            a.customer_id is not null linked, a.totp_enabled_at is not null totp, a.gets_alerts alerts, a.gets_security_alerts sec, a.granted_at, coalesce(gc.full_name, g.full_name) granted_by
+            a.customer_id is not null linked, a.totp_enabled_at is not null totp, a.gets_alerts alerts, a.gets_security_alerts sec, a.approves_found_leads "okLeads", a.granted_at, coalesce(gc.full_name, g.full_name) granted_by
        from admins a
        left join customers c on c.id = a.customer_id
        left join admins g on g.id = a.granted_by
@@ -29,8 +29,8 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
     `select c.id, c.full_name, c.email, c.phone, a.role admin_role, a.active admin_active
        from customers c left join admins a on a.customer_id = c.id
       where (position('@' in $1) > 0 and lower(c.email) = lower($1)) or ($2::text is not null and c.phone = $2)`, [find, phone]) : null;
-  const agents = await q<{ id: string; name: string; active: boolean; expires_at: Date | null; last_used_at: Date | null; last_used_ip: string | null; key_made: Date | null; calls_today: number }>(
-    `select a.id, a.full_name name, a.active, t.expires_at, t.last_used_at, t.last_used_ip, t.created_at key_made,
+  const agents = await q<{ id: string; name: string; active: boolean; expires_at: Date | null; last_used_at: Date | null; last_used_ip: string | null; key_made: Date | null; scope: string | null; calls_today: number }>(
+    `select a.id, a.full_name name, a.active, t.expires_at, t.last_used_at, t.last_used_ip, t.created_at key_made, t.scope,
             (select count(*)::int from agent_calls k where k.admin_id = a.id and k.at > now() - interval '1 day') calls_today
        from admins a left join agent_tokens t on t.admin_id = a.id and t.revoked_at is null
       where a.role = 'agent' order by a.created_at`);
@@ -60,6 +60,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
           {m.totp ? <> <span className="tag ok">two-step on</span></> : m.role === 'owner' ? <> <span className="tag warn">no two-step yet</span></> : null}
           {m.alerts && <> <span className="tag ok">gets alerts</span></>}
           {m.sec && <> <span className="tag ok">gets security alerts</span></>}
+          {m.okLeads && <> <span className="tag ok">can OK found leads</span></>}
           {m.id === me.id && <span className="muted"> · you</span>}
           <div className="muted">
             {m.email} · {m.linked ? 'logs in with their WiFi account' : 'separate admin login'}
@@ -76,6 +77,11 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
                 <input type="hidden" name="id" value={m.id} /><input type="hidden" name="kind" value="security" />
                 <input type="hidden" name="on" value={m.sec ? 'off' : 'on'} />
                 <button className="sm alt">{m.sec ? 'Stop security alerts' : 'Send security alerts'}</button>
+              </form>
+              <form action={setLeadApprover} style={{ flex: '0 0 auto' }}>
+                <input type="hidden" name="id" value={m.id} />
+                <input type="hidden" name="on" value={m.okLeads ? 'off' : 'on'} />
+                <button className="sm alt">{m.okLeads ? 'Stop OKing found leads' : 'Can OK found leads'}</button>
               </form>
             </div>
           )}
@@ -113,7 +119,8 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
       <h2 id="agents">Agent accounts</h2>
       <p className="muted">
         For an AI assistant such as Muse. An agent has no password and cannot open these admin pages. It uses a key, only on the
-        agent connection, to see router status and stock counts (never full WiFi codes). A key lasts 30 days; making a new key stops the old one.
+        agent connection, to see router status and stock counts (never full WiFi codes). A <strong>leads-only key</strong> can only add
+        leads it found online, nothing else. A key lasts 30 days; making a new key stops the old one.
         {agentApiEnabled() ? ' Agent access is switched on for this site.' : ' Agent access is switched off for this site (AGENT_API_ENABLED is not set), so keys do nothing yet.'}
       </p>
       {newKey && <div className="note warn"><strong>Copy this key now. It is shown only once.</strong> Give it to the agent privately, never in Slack or WhatsApp:
@@ -122,6 +129,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
         <div className="card" key={g.id}>
           <strong>{g.name}</strong> <span className="tag">Agent</span>
           {!g.active && <> <span className="tag warn">switched off</span></>}
+          {g.expires_at && <> <span className={`tag ${g.scope === 'leads' ? 'ok' : 'warn'}`}>{g.scope === 'leads' ? 'leads only' : 'full key'}</span></>}
           <div className="muted">
             {g.expires_at ? <>Key made {when(g.key_made)}, works until {when(g.expires_at)}. {g.last_used_at ? `Last used ${when(g.last_used_at)}${g.last_used_ip ? ` from ${g.last_used_ip}` : ''}.` : 'Not used yet.'}</> : 'No working key.'}
             {' '}{g.calls_today} calls in the last day.
@@ -129,7 +137,8 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
           <div className="row" style={{ marginTop: 8, gap: 8 }}>
             {g.active ? (
               <>
-                <form action={issueAgentKey} style={{ flex: '0 0 auto' }}><input type="hidden" name="id" value={g.id} /><button className="sm">{g.expires_at ? 'Make a new key' : 'Make a key'}</button></form>
+                <form action={issueAgentKey} style={{ flex: '0 0 auto' }}><input type="hidden" name="id" value={g.id} /><input type="hidden" name="scope" value="leads" /><button className="sm">Make a leads-only key</button></form>
+                <form action={issueAgentKey} style={{ flex: '0 0 auto' }}><input type="hidden" name="id" value={g.id} /><button className="sm alt">{g.expires_at ? 'Make a new full key' : 'Make a full key'}</button></form>
                 {g.expires_at && <form action={stopAgent} style={{ flex: '0 0 auto' }}><input type="hidden" name="id" value={g.id} /><button className="sm alt">Stop key</button></form>}
                 <form action={stopAgent} style={{ flex: '0 0 auto' }}><input type="hidden" name="id" value={g.id} /><input type="hidden" name="off" value="1" /><button className="sm alt">Switch off agent</button></form>
               </>
