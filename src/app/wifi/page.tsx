@@ -16,20 +16,24 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
   if (!sp.choose && lodges.length === 1) redirect(`/l/${lodges[0].slug}`);
   return (
     <>
-      <section className="hero">
+      <section className="app-hero">
         <img className="mark" src="/logo-white.png" alt="" />
-        <p className="eyebrow">Cesspro Networks</p>
-        <h1>Fast internet.<br />Right where you stay.</h1>
-        <p className="lead">Choose your lodge, pick a plan, and you are online in under a minute.</p>
+        <h1>Fast WiFi,<br />right where you stay.</h1>
+        <p>Pick your lodge, choose a plan, and you are online in under a minute.</p>
       </section>
       <InstallPrompt />
       <Notices lodgeIds="all" />
-      <h2>Where are you staying?</h2>
+      <div className="section-head"><h2>Where are you staying?</h2></div>
       {lodges.length === 0 && <div className="note warn">No lodges are set up yet.</div>}
-      <div className="grid">
-        {lodges.map((l) => <Link key={l.slug} href={`/l/${l.slug}`} className="card tile">{l.name}</Link>)}
+      <div className="list-group">
+        {lodges.map((l) => (
+          <Link key={l.slug} href={`/l/${l.slug}`} className="list-row">
+            <span className="list-ico lodge">{l.name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>
+            <span className="list-txt"><b>{l.name}</b><small>See plans and prices</small></span>
+          </Link>
+        ))}
       </div>
-      <p className="muted" style={{ marginTop: 18 }}>A WiFi code works only at the lodge it was bought for.</p>
+      <p className="muted center">A WiFi code works only at the lodge it was bought for.</p>
     </>
   );
 }

@@ -9,7 +9,7 @@ const B = 'http://localhost:3111';
 const sql = (s) => execFileSync('psql', [process.env.DATABASE_URL, '-Atc', s]).toString().trim();
 const ok = (c, m) => { console.log(c ? 'PASS' : 'FAIL', m); if (!c) process.exitCode = 1; };
 const browser = await chromium.launch();
-const card = (page, plan) => page.locator('.card.plan', { hasText: plan });
+const card = (page, plan) => page.locator('.plan-row', { hasText: plan });
 
 // --- a guest never sees test stock
 const guest = await (await browser.newContext()).newPage();
@@ -24,8 +24,8 @@ await s.goto(`${B}/admin`);
 await s.fill('#email', 'owner@test.local'); await s.fill('#password', 'local-test-pass');
 await s.getByRole('button', { name: /log in/i }).click();
 await s.waitForURL((u) => u.pathname === '/admin');
-ok((await s.textContent('.mode-bar')).includes('Production mode'), 'admin starts in production mode');
-await s.getByRole('button', { name: 'Switch to test mode' }).click();
+ok((await s.textContent('.admin-mode')).includes('Real sales'), 'admin starts in production mode (Real sales)');
+await s.getByRole('button', { name: 'Switch to test', exact: true }).click();
 await s.waitForLoadState('networkidle');
 ok((await s.textContent('.mode-bar')).includes('TEST MODE is on'), 'admin: test mode banner after switching');
 await s.goto(`${B}/admin/stock`);
@@ -44,7 +44,7 @@ ok(sql(`select is_test from orders where reference='${ref}'`) === 't', 'order is
 ok((await guest.goto(`${B}/pay/fake?reference=${ref}`)).status() === 404, 'a non-staff browser cannot open the pretend page for a test order');
 await s.getByRole('button', { name: 'Pay (pretend)' }).click();
 await s.waitForURL(/\/pay\/callback/); await s.waitForLoadState('networkidle');
-const code = (await s.textContent('.code')).trim();
+const code = (await s.textContent('.ticket-code')).trim();
 ok(/^DEMO[123]$/.test(code), `test purchase gives a test code: ${code}`);
 await s.goto(`${B}/my-plan`);
 ok((await s.textContent('main')).includes(code), 'My plan shows the test order in test mode');
@@ -52,7 +52,7 @@ await s.goto(`${B}/admin/sales`);
 ok((await s.textContent('main')).includes(ref), 'admin test mode: sales lists the test order');
 
 // --- back to production: test data disappears from view, nothing is deleted
-await s.getByRole('button', { name: 'Back to production' }).click();
+await s.getByRole('button', { name: 'Back to real sales', exact: true }).click();
 await s.waitForLoadState('networkidle');
 await s.goto(`${B}/admin/sales?all=1`);
 ok(!(await s.textContent('main')).includes(ref), 'production mode: sales does not list the test order');
@@ -69,9 +69,10 @@ ok(r.status() === 404, 'pretend payment page refuses a real order');
 ok(sql(`select coalesce(hold_code((select id from orders where reference='REALREF1'), 20)::text, 'none')`) === 'none', 'real order is not given a test code');
 
 // --- uploads in test mode are labelled test; in production they are real
-await s.goto(`${B}/admin`); await s.getByRole('button', { name: 'Switch to test mode' }).click(); await s.waitForLoadState('networkidle');
+await s.goto(`${B}/admin`); await s.getByRole('button', { name: 'Switch to test', exact: true }).click(); await s.waitForLoadState('networkidle');
 await s.goto(`${B}/admin/upload`);
 await s.selectOption('select[name=lodge]', { label: 'OKC Lodge' }).catch(() => {});
+await s.selectOption('select[name=plan]', { label: 'weekly' }).catch(() => {}); // both are required since the wrong-lodge fix
 await s.fill('textarea[name=pasted]', 'code,lodge,plan,batch\nTESTUP1,OKC Lodge,weekly,TB1');
 await s.locator('main form button').last().click(); await s.waitForLoadState('networkidle');
 ok(sql(`select is_test from codes where code='TESTUP1'`) === 't', 'code uploaded in test mode is labelled test');

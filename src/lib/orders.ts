@@ -11,15 +11,17 @@ export type OrderView = {
   customer_id: string; lodge_id: string; lodge_slug: string; lodge_name: string; plan_name: string; duration_label: string; data_label: string | null;
   speed_label: string | null; devices: number; points_spent: number; code: string | null; code_password: string | null; code_state: string | null;
   hotspot_login_url: string | null; first_used_at: Date | null; time_left_seconds: string | null; data_left_bytes: string | null; last_synced_at: Date | null;
+  duration_minutes: number | null; data_mb: number | null; data_used_bytes: string | null; ends_at: Date | null; router_seen_at: Date | null;
 };
 
 const ORDER_SELECT = `
   select o.id, o.reference, o.status, o.is_test, o.amount_kobo, o.fee_kobo, o.created_at, o.paid_at, o.customer_id,
-         o.lodge_id, l.slug as lodge_slug, l.name as lodge_name, l.hotspot_login_url, p.name as plan_name, p.duration_label, p.data_label, p.speed_label, p.devices, o.points_spent,
+         o.lodge_id, l.slug as lodge_slug, l.name as lodge_name, l.hotspot_login_url, p.name as plan_name, p.duration_label, p.data_label, p.speed_label, p.devices, p.duration_minutes, p.data_mb, o.points_spent,
          case when o.status = 'fulfilled' then c.code end as code,
          case when o.status = 'fulfilled' then c.password end as code_password,
          case when o.status = 'fulfilled' then c.state::text end as code_state,
-         c.first_used_at, c.time_left_seconds, c.data_left_bytes, c.last_synced_at
+         c.first_used_at, c.time_left_seconds, c.data_left_bytes, c.last_synced_at, c.data_used_bytes, c.ends_at,
+         (select rt.last_seen_at from routers rt where rt.lodge_id = o.lodge_id) as router_seen_at
   from orders o
   join lodges l on l.id = o.lodge_id
   join plans p on p.id = o.plan_id
@@ -28,7 +30,7 @@ const ORDER_SELECT = `
 export const orderByReference = (reference: string) => one<OrderView>(`${ORDER_SELECT} where o.reference = $1`, [reference]);
 /** A customer's bought plans. Test orders only show while staff test mode is on, real ones only while it is off. */
 export const ordersForCustomer = (customerId: string, isTest = false) =>
-  q<OrderView>(`${ORDER_SELECT} where o.customer_id = $1 and o.is_test = $2 and o.status in ('fulfilled','refund_needed','refunded') order by o.created_at desc limit 100`, [customerId, isTest]);
+  q<OrderView>(`${ORDER_SELECT} where o.customer_id = $1 and o.is_test = $2 and o.status in ('fulfilled','refund_needed','refunded') order by o.created_at desc limit 500`, [customerId, isTest]);
 
 /** Create the order, hold a code, and return where to send the buyer. */
 export async function beginCheckout(customer: { id: string; phone: string | null; email: string | null }, planId: string, isTest = false):
