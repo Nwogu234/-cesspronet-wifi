@@ -20,7 +20,8 @@ await p.getByRole('button', { name: 'Log in' }).click(); await p.waitForURL(/\/a
 await p.goto(`${B}/admin/team`); await p.fill('input[name=name]', 'Muse2'); await submit(p, 'Make agent account');
 await p.locator('.card', { hasText: 'Muse2' }).getByRole('button', { name: 'Make a key' }).click(); await p.waitForURL(/saved=/);
 const key = (await p.textContent('.note.warn code')).trim();
-await p.goto(`${B}/admin/routers/${LODGE}`); await submit(p, /router key/);
+// router key and command history moved to their own tabs in the admin redesign
+await p.goto(`${B}/admin/routers/${LODGE}?tab=settings`); await submit(p, /router key/);
 const rkey = (await p.textContent('.note.warn code')).trim();
 ok(rkey.startsWith('cra_'), 'router key made');
 
@@ -54,7 +55,7 @@ ok(!got.some((c) => c.kind === 'service_set'), 'a wrong worker token gets no ser
 got = await report(WORKER);
 ok(got.length === 1 && got[0].kind === 'service_set' && got[0].payload.service === 'telnet', 'worker gets the telnet change, not the unconfirmed api change');
 
-await p.goto(`${B}/admin/routers/${LODGE}`);
+await p.goto(`${B}/admin/routers/${LODGE}?tab=history`);
 ok((await p.textContent('body')).includes('Needs a Lord admin to confirm'), 'router page shows the waiting request');
 await submit(p, 'Confirm');
 got = await report(WORKER);
