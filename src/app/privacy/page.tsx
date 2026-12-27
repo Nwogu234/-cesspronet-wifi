@@ -23,10 +23,11 @@ export default function Privacy() {
         <li><strong>Ambassadors:</strong> your ambassador code, how many times your link was opened each day (a count only), the people and jobs you brought, your commission, and the bank details you give us to pay you.</li>
         <li><strong>Quote requests:</strong> the name, phone, email, place and message you send us.</li>
         <li><strong>Notifications:</strong> if you say yes, a browser address we use to send them.</li>
+        <li><strong>Sign-in safety:</strong> each sign-in try (the email or phone typed, or the address a router joins from), to stop password guessing. Deleted after a day.</li>
       </ul>
 
       <h2>Payments</h2>
-      <p>Paystack takes your payment. We never see or keep your full card or bank login details. Paystack tells us if the payment worked, with a few details such as the card type and last 4 digits.</p>
+      <p>Paystack takes your payment. We never see your card or bank login details. Paystack tells us whether the payment worked and how you paid (card, transfer or USSD).</p>
 
       <h2>Why we keep it</h2>
       <ul>
@@ -39,13 +40,14 @@ export default function Privacy() {
       <p>You can turn off plan emails and offer emails on your <Link href="/profile">Profile</Link>.</p>
 
       <h2>Who sees it</h2>
-      <p>Only our team (including AI assistants that help us run the site), and the services we use to run the site: hosting (Vercel), database (Neon), email (Resend) and payments (Paystack). Some of these keep data outside Nigeria. Full bank details are seen only by the owners who pay commissions. We never sell your details.</p>
+      <p>Only our team (including AI assistants that help us run the site), and the services we use to run the site: hosting (Vercel), database (Neon), email (Resend), payments (Paystack), our router server (Oracle Cloud, UK), which carries router reports, and Cloudflare, which carries our web address and router pages. Some of these keep data outside Nigeria. Full bank details are seen only by the owners who pay commissions. We never sell your details.</p>
 
       <h2>Cookies</h2>
       <p>We use a few small cookies to keep you signed in, remember your lodge, and note which ambassador sent you. No advert cookies.</p>
 
       <h2>Your rights</h2>
-      <p>Under the Nigeria Data Protection Act 2023 you can ask for a copy of your details, ask us to fix them, ask us to delete your account, or withdraw your consent. We keep only what we need, for as long as we need it.</p>
+      <p>Under the Nigeria Data Protection Act 2023 you can ask for a copy of your details, ask us to fix them, ask us to delete your account, or withdraw your consent. </p>
+      <p>We keep your account until you ask us to delete it. We keep order and payment records for our accounts.</p>
 
       <h2>Contact</h2>
       <p>
