@@ -1,15 +1,15 @@
 [Unit]
 Description=Cesspro router joins: add or remove WireGuard peers, door rules and hostnames (root helper)
-After=wg-quick@wg0.service
+After=wg-quick@wg0.service systemd-tmpfiles-setup.service
 ConditionPathIsDirectory=/var/lib/cesspro/joins
 
 [Service]
 Type=oneshot
 # Root, because only root may change WireGuard and iptables. It reads only the worker's non-secret request files,
 # checks every value, and never reads /var/lib/cesspro/state (the worker's secrets). See cesspro-join-helper.py.
-# iptables takes /run/xtables.lock; /run is read-only under ProtectSystem=strict, so make the file first (outside the
-# sandbox, "+") and let only that one file be written.
-ExecStartPre=+/usr/bin/touch /run/xtables.lock
+# iptables takes /run/xtables.lock; /run is read-only under ProtectSystem=strict, so only that one file may be written.
+# The file is made at boot by /etc/tmpfiles.d/cesspro-xtables-lock.conf (the sandbox is set up before any Exec runs,
+# so it can't be made here).
 ExecStart=/usr/bin/python3 -I /opt/cesspro/cesspro-join-helper.py
 NoNewPrivileges=yes
 ProtectSystem=strict
