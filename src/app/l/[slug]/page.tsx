@@ -79,7 +79,7 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
         <h2 id="plans">Choose a plan</h2>
         {fee > 0 && <span className="muted">+ {naira(fee)} fee at checkout</span>}
       </div>
-      <p className="pay-tip">Bank page not loading? On the payment page, choose <b>Pay with Transfer</b> or <b>USSD</b>.</p>
+      <p className="pay-tip">Bank page not loading? Choose <b>Pay with Transfer</b> or <b>USSD</b>.</p>
       {plans.length === 0 && <div className="note warn">No plans are on sale here yet.</div>}
       <div className="plan-list">
         {plans.map((p) => {
@@ -109,10 +109,6 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
           <span className="list-ico">🔑</span>
           <span className="list-txt"><b>I already have a code</b><small>Opens the WiFi login page</small></span>
         </a>
-        <details className="list-row">
-          <summary><span className="list-ico">💳</span><span className="list-txt"><b>Payment page not loading?</b><small>Tap for help</small></span></summary>
-          <p>Choose USSD, or switch on mobile data to finish paying.</p>
-        </details>
         <Link href="/how-it-works" className="list-row">
           <span className="list-ico">❓</span>
           <span className="list-txt"><b>How it works</b><small>Buying, connecting and lost codes</small></span>
