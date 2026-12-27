@@ -164,3 +164,25 @@ export async function restartAgent(form: FormData) {
   await q(`update admins set active = true, changed_at = now() where id = $1 and role = 'agent'`, [id]);
   back('Agent switched back on. Make it a new key.', true);
 }
+
+/**
+ * Alert emails on or off for one team member (Admin > Staff alerts). "team" = routers, payments, codes, leads;
+ * "security" = codes found on a router with no sale. A Lord admin may set this for anyone, themselves included.
+ */
+export async function setAlerts(form: FormData) {
+  const me = await requireOwner();
+  const id = str(form, 'id');
+  const kind = str(form, 'kind');
+  const on = str(form, 'on');
+  if (!UUID.test(id) || !['team', 'security'].includes(kind) || !['on', 'off'].includes(on)) back('Unknown setting.');
+  const col = kind === 'security' ? 'gets_security_alerts' : 'gets_alerts';
+  const row = await one<{ name: string; email: string | null }>(
+    `update admins a set ${col} = $2 where a.id = $1 and a.active and a.role <> 'agent'
+     returning coalesce((select full_name from customers where id = a.customer_id), a.full_name) name,
+               coalesce((select email from customers where id = a.customer_id), a.email) email`, [id, on === 'on']);
+  if (!row) back('That person was not found.');
+  if (on === 'on' && kind === 'security') {
+    await alertLordAdmins('Security alerts switched on', `${me.full_name} switched on security alert emails for ${row!.name}.`, me.id).catch(() => {});
+  }
+  back(`${kind === 'security' ? 'Security alerts' : 'Alert emails'} ${on === 'on' ? 'on' : 'off'} for ${row!.name}.`, true);
+}

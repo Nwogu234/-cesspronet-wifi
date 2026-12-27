@@ -2,7 +2,8 @@ import 'server-only';
 import crypto from 'node:crypto';
 import { one, q } from './db';
 import { serviceFeeKobo } from './format';
-import { alertAdmins, deliverCode } from './notify';
+import { deliverCode } from './notify';
+import { checkStuckPayments, raiseAlert } from './alerts';
 import { domainAllowed, payVia, startPayment, verifyPayment } from './paystack';
 import { LODGE_ON_PANEL } from './on-panel';
 import { attachVoucher, awardOrder, settleVoucher } from './points';
@@ -48,6 +49,7 @@ export async function beginCheckout(customer: { id: string; phone: string | null
   const order = await one<{ id: string }>(
     `insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo, fee_kobo, is_test) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
     [reference, customer.id, plan.lodge_id, plan.id, total, fee, isTest]);
+  if (!isTest) await checkStuckPayments(plan.lodge_id).catch(() => {});
   const holdMinutes = Number(process.env.HOLD_MINUTES) || 20;
   const held = await one<{ hold_code: string | null }>('select hold_code($1, $2)', [order!.id, holdMinutes]);
   if (!held?.hold_code) {
@@ -119,21 +121,28 @@ export async function settle(reference: string, opts: { fakePaid?: boolean } = {
   } else if (order.is_test) {
     // test orders never raise staff alerts
   } else if (r.status === 'refund_needed') {
-    await alertAdmins('REFUND NEEDED', `Order ${reference} was paid but ${order.lodge_name} has no "${order.plan_name}" codes left. Refund it in Paystack and upload more codes.`);
+    await raiseAlert({ kind: 'refund_needed', lodgeId: order.lodge_id, urgent: true, dedupeKey: `refund:${reference}`,
+      title: `Refund needed at ${order.lodge_name}`,
+      body: `Order ${reference} was paid, but ${order.lodge_name} has no "${order.plan_name}" codes left.\nRefund it in Paystack and upload more codes.`,
+      link: '/admin/sales' });
   } else if (r.status === 'failed') {
-    await alertAdmins('Payment amount mismatch', `Order ${reference} was paid with the wrong amount. Check it in Paystack.`);
+    await raiseAlert({ kind: 'wrong_amount', lodgeId: order.lodge_id, urgent: true, dedupeKey: `amount:${reference}`,
+      title: `Wrong amount paid at ${order.lodge_name}`,
+      body: `Order ${reference} was paid with the wrong amount. No code was given.\nCheck it in Paystack.`, link: '/admin/sales' });
   }
   return orderByReference(reference);
 }
 
 async function lowStockCheck(orderId: string) {
-  const s = await one<{ lodge_name: string; plan_name: string; available: string; low_stock_threshold: number }>(
-    `select s.lodge_name, s.plan_name, s.available, s.low_stock_threshold
+  const s = await one<{ lodge_id: string; plan_id: string; lodge_name: string; plan_name: string; available: string; low_stock_threshold: number }>(
+    `select s.lodge_id, s.plan_id, s.lodge_name, s.plan_name, s.available, s.low_stock_threshold
        from plan_stock s join orders o on o.plan_id = s.plan_id where o.id = $1`, [orderId]);
   if (!s) return;
   const left = Number(s.available);
   // alert when the level is crossed and again when the last code goes, not on every sale
   if (left === s.low_stock_threshold || left === 0) {
-    await alertAdmins('Low WiFi code stock', `${s.lodge_name} / ${s.plan_name}: ${left} codes left. Upload more.`);
+    await raiseAlert({ kind: 'low_stock', lodgeId: s.lodge_id, dedupeKey: `stock:${s.plan_id}:${left}`,
+      title: left === 0 ? `${s.lodge_name}: ${s.plan_name} sold out` : `${s.lodge_name}: ${s.plan_name} running low`,
+      body: `${s.lodge_name} / ${s.plan_name}: ${left} codes left. Upload more.`, link: '/admin/upload' });
   }
 }
