@@ -48,6 +48,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { key: 'settings', label: 'Settings', icon: 'settings', tabs: [
       ...(isLordAdmin(admin) ? [{ href: '/admin/team', label: 'Team and access' }] : []),
       { href: '/admin/login/setup', label: 'Two-step login' },
+      { href: '/admin/guide', label: 'Team guide' },
     ] },
   ];
   const footer = (
