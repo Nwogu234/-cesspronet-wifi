@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { one, q } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
+import { logActivity } from '@/lib/activity';
 import { str } from '@/lib/format';
 import { NOTICE_KINDS, sendNotice } from '@/lib/push';
 
@@ -49,6 +50,7 @@ export async function createNotice(form: FormData) {
     `insert into notices (kind, lodge_id, title, body, link_url, show_on_site, starts_at, ends_at, push_at, send_push, send_email, created_by)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
     [kind, lodge, title, body, link || null, showOnSite, starts, ends, pushAt, sendPush, sendEmail, admin.id]);
+  await logActivity(admin.id, 'notice', `Made a notice: "${title.slice(0, 80)}"${push === 'now' ? ', sent now' : ''}`, { lodgeId: lodge });
   let msg = 'Saved.';
   if (push === 'now') {
     const r = await sendNotice(row!.id);
@@ -64,29 +66,32 @@ export async function createNotice(form: FormData) {
 }
 
 export async function endNotice(form: FormData) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const id = str(form, 'id');
   if (!UUID.test(id)) back('Unknown notice.');
   await q('update notices set ended_at = now() where id = $1 and ended_at is null', [id]);
+  await logActivity(admin.id, 'notice', 'Ended a notice', { detail: { notice: id } });
   revalidatePath('/admin/notices');
   back('Ended. It no longer shows on the site, and an unsent notification will not go out.', true);
 }
 
 export async function deleteNotice(form: FormData) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const id = str(form, 'id');
   if (!UUID.test(id)) back('Unknown notice.');
   await q('delete from notices where id = $1', [id]);
+  await logActivity(admin.id, 'notice', 'Deleted a notice', { detail: { notice: id } });
   revalidatePath('/admin/notices');
   back('Deleted.', true);
 }
 
 export async function setReminders(form: FormData) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   for (const key of ['plan_reminders', 'comeback_reminders']) {
     await q(`insert into settings (key, value, updated_at) values ($1, $2, now())
              on conflict (key) do update set value = excluded.value, updated_at = now()`, [key, form.get(key) === 'on' ? 'on' : 'off']);
   }
   revalidatePath('/admin/notices');
+  await logActivity(admin.id, 'notice', 'Changed reminder settings');
   back('Reminder settings saved.', true);
 }
