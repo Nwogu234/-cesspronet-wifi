@@ -14,8 +14,7 @@ export default async function TwoStep({ searchParams }: { searchParams: Promise<
         <label htmlFor="code">The 6-digit code from your authenticator app</label>
         <input id="code" name="code" autoComplete="one-time-code" inputMode="text" required autoFocus />
         <p><button>Continue</button></p>
-        <p className="muted">Lost your phone? Type one of your recovery codes in the same box instead. Each one works once.
-          If you have none left, another Lord admin can reset two-step login for you on the Team page.</p>
+        <p className="muted">Lost your phone? Type a recovery code instead. No codes left? Ask another Lord admin to reset it.</p>
       </form>
     </div>
   );

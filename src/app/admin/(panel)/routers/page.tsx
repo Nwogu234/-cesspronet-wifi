@@ -6,7 +6,7 @@ export default async function Routers() {
   return (
     <>
       <h1>Routers</h1>
-      <p className="muted">Each lodge router reports here about once a minute. Tap a lodge to see who is connected, look up a code, top up or make codes.</p>
+      <p className="muted">Tap a lodge to see who is on, find a code or top up.</p>
       <LodgeTiles detail />
     </>
   );

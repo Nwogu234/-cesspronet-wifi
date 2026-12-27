@@ -81,7 +81,7 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
           {orders.length === 0 && <tr><td colSpan={8}>Nothing found.</td></tr>}
         </tbody>
       </table></div>
-      <p className="muted">Revoking a code marks it dead here and adds it to the list of codes to disable on the router. Refunds are made in the Paystack dashboard, then marked here.</p>
+      <p className="muted">Revoke = code goes on the router turn-off list. Refund in Paystack, then mark it here.</p>
     </>
   );
 }

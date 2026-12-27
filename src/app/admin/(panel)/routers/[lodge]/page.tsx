@@ -6,7 +6,7 @@ import { one, q } from '@/lib/db';
 import { ago, when } from '@/lib/format';
 import { flagWatching } from '@/lib/router-flags';
 import { TOKEN_COOKIE } from '@/lib/routers';
-import { AutoRefresh } from './auto-refresh';
+import { RefreshButton, RouterStatus, StatusCheck } from '../../status-check';
 import { backupNow, cancelCommand, confirmCommand, createCodes, issueAgentToken, topUp, userAction } from '../../../router-actions';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -76,15 +76,16 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
   ] as { key: string; label: string; count?: number | string }[];
   const tab = tabs.some((t) => t.key === sp.tab) ? sp.tab! : 'connected';
   const link = (key: string) => `/admin/routers/${lodgeId}${key === 'connected' ? '' : `?tab=${key}`}`;
-  const status = !reporting ? 'Not connected' : r!.online ? 'Online' : 'Not reporting';
 
   return (
     <>
       <Link href="/admin/routers" className="back-link">← All routers</Link>
+      <StatusCheck waiting={reporting && !r!.online ? 1 : 0}>
       <div className="router-head">
-        <span className={`state-dot ${!reporting ? '' : r!.online ? 'ok' : 'bad'}`} />
+        <RouterStatus connected={reporting} fresh={!!r?.online} as="dot" />
         <h1>{lodge.name}</h1>
-        <span className={`tag ${!reporting ? '' : r!.online ? 'ok' : 'bad'}`}>{status}</span>
+        <RouterStatus connected={reporting} fresh={!!r?.online} />
+        {reporting && <RefreshButton />}
       </div>
       <div className="router-facts">
         <span><b>{r?.active_sessions ?? 0}</b> online now</span>
@@ -92,9 +93,9 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
         {r?.identity && <span>{[r.board, r.routeros_version && `RouterOS ${r.routeros_version}`].filter(Boolean).join(' · ')}</span>}
         {r?.uptime_seconds && <span>Up {span(r.uptime_seconds)}</span>}
         {r?.cpu_load != null && <span>CPU {r.cpu_load}%</span>}
-        <span>Refreshes every 30 s<AutoRefresh seconds={30} /></span>
         {r?.clock_skew_seconds != null && Math.abs(r.clock_skew_seconds) > 120 && <span className="tag warn">Router clock is {Math.round(r.clock_skew_seconds / 60)} min off</span>}
       </div>
+      </StatusCheck>
 
       {sp.e && <div className="note bad">{sp.e}</div>}
       {sp.ok && <div className="note ok">{sp.ok}</div>}
@@ -107,7 +108,7 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
         ))}
       </nav>
 
-      {!owner && (tab === 'connected' || tab === 'codes') && <div className="note">You can see everything here. Only a Lord admin can send commands to the router.</div>}
+      {!owner && (tab === 'connected' || tab === 'codes') && <div className="note">Only a Lord admin can change things here.</div>}
 
       {tab === 'connected' && (
         <div className="scroll"><table>
@@ -170,7 +171,7 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
           <label>Plan</label><select name="plan_id" required defaultValue=""><option value="" disabled>Choose a plan</option>
             {plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           <label>How many (up to 200)</label><input name="count" type="number" min="1" max="200" required />
-          <p className="muted">The router makes the codes with the plan&apos;s profile. Once it confirms them, they join this lodge&apos;s stock and go on sale.</p>
+          <p className="muted">The router makes them, then they go on sale.</p>
           <button>Make codes</button>
         </form>
       )}
@@ -205,7 +206,7 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
           </table></div>
 
           <h2>Backups</h2>
-          <p className="muted">The server makes an encrypted backup of this router every week and keeps the last 8 (only Clemence or Paschal can open them).
+          <p className="muted">Locked backup every week, last 8 kept.
             {backups.length ? '' : ' None yet.'}{r?.backup_failures ? ` The last ${r.backup_failures} tr${r.backup_failures === 1 ? 'y' : 'ies'} failed: ${r.last_backup_error ?? ''}` : ''}</p>
           {backups.length > 0 && <div className="scroll"><table><thead><tr><th>When</th><th>File</th><th>Size</th><th>Checksum (sha256)</th></tr></thead><tbody>
             {backups.map((b) => <tr key={b.file_name}><td>{when(b.taken_at)}</td><td>{b.file_name}</td><td>{size(b.bytes)}</td><td><code>{b.sha256.slice(0, 16)}…</code></td></tr>)}
@@ -218,11 +219,11 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
         <div className="card danger-zone" style={{ maxWidth: 640 }}>
           <h2>Router key</h2>
           {token && <div className="note warn"><strong>Copy this key now. It is shown only once:</strong><br /><code style={{ wordBreak: 'break-all' }}>{token}</code></div>}
-          <p className="muted">The router uses this key to report here. {r?.token_created_at ? `Current key made ${when(r.token_created_at)}.` : 'No key yet.'} Making a new key stops the old one at once, so the router stops reporting until it has the new key.</p>
+          <p className="muted">The router reports with this key. {r?.token_created_at ? `Current key made ${when(r.token_created_at)}.` : 'No key yet.'}</p>
           {r?.has_token ? (
             <details>
               <summary className="btn alt">Replace router key</summary>
-              <div className="note warn">This router stops reporting at once and stays cut off until the new key is pasted on the server (add-router.py --set-key). The server then passes it to the router. Only do this when you are ready to do that straight away.</div>
+              <div className="note warn">Cuts this router off until the new key is pasted on the server (add-router.py --set-key). Only do it if you can paste it now.</div>
               <form action={issueAgentToken}><input type="hidden" name="lodge_id" value={lodgeId} /><button className="danger">Yes, replace the key now</button></form>
             </details>
           ) : (

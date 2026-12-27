@@ -15,7 +15,7 @@ export default async function Disable() {
   return (
     <>
       <h1>Codes to disable on the router</h1>
-      <div className="note warn">This site cannot switch a code off on the router yet. Each code below must be disabled or removed by hand in the router&apos;s User Manager, then ticked here.</div>
+      <div className="note warn">Turn each code off by hand on the router, then tick it here.</div>
       <div className="scroll"><table>
         <thead><tr><th>Lodge</th><th>Code</th><th>Plan</th><th>Why</th><th>Added</th><th></th></tr></thead>
         <tbody>

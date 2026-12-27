@@ -64,7 +64,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
       <h1>Plans</h1>
       {sp.e && <div className="note bad">{sp.e}</div>}
       {sp.saved && <div className="note ok">Saved.</div>}
-      <p className="muted">Each lodge has its own plans and prices. The plan name must match the plan name used when uploading codes.</p>
+      <p className="muted">Each lodge has its own plans. Names must match the code uploads.</p>
       {lodges.map((l) => (
         <div key={l.id}>
           <h2>{l.name} <span className="muted">/l/{l.slug}{l.router_identity ? ` · router "${l.router_identity}"` : ''}</span></h2>
