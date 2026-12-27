@@ -9,7 +9,8 @@
 # is byte for byte routeros/cesspro-join.rsc at the reviewed commit (the panel shows its sha256).
 #
 # What it does (adds only; it edits no hotspot, profile, code, existing user, script or rule):
-#   1. Stops at once if this router already has any cesspro part (it is not for the four routers set up by hand).
+#   1. Stops at once if this router already has any cesspro part (it is not for the four routers set up by hand),
+#      or if www-ssl is already switched on (this file would take it over).
 #   2. Makes the API password from a throwaway WireGuard private key (256 bits from the router's secure random
 #      source), then removes that interface. The password is never printed, logged or saved in a file.
 #   3. The same tunnel, firewall, certificate, www-ssl and API user steps as cesspro-tunnel.rsc.
@@ -28,6 +29,8 @@
 # 1. Nothing cesspro may be here already. Stop without touching anything if it is.
 :if ([:len [/interface wireguard find where (name="wg-cesspro" || name="cesspro-pwgen")]] > 0 || [:len [/certificate find where name~"^cesspro-"]] > 0 || [:len [/user find where name="cesspro-api"]] > 0 || [:len [/user group find where name="cesspro-api"]] > 0 || [:len [/system script find where name~"^cesspro-(poll|report|key)\$"]] > 0 || [:len [/ip firewall filter find where comment~"^cesspro "]] > 0) do={ :put "STOPPED: this router already has cesspro parts. Nothing was changed. This file is only for a new router."; :error "cesspro: already set up" }
 :if ([:len [/interface wireguard find where listen-port=13231 || listen-port=13299]] > 0) do={ :put "STOPPED: a WireGuard port cesspro needs is in use. Nothing was changed."; :error "cesspro: port in use" }
+# www-ssl must be off: this file takes it over for the tunnel, and its clean-up turns it off again.
+:if (![/ip service get www-ssl disabled]) do={ :put "STOPPED: www-ssl (WebFig over HTTPS) is in use on this router. Nothing was changed. Ask CLEMENCE."; :error "cesspro: www-ssl in use" }
 
 :local step "starting"
 :local pw ""

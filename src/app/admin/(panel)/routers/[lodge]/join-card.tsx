@@ -48,7 +48,7 @@ export async function JoinCard({ lodgeId, join }: { lodgeId: string; join: Join 
       {join?.status === 'called' && join.worker_step === 'ready' && (
         <>
           <p><span className="tag warn">Check it</span> Does this match the sticker on the router?</p>
-          <p>Serial number <b>{join.serial || 'none sent'}</b><br />Model <b>{join.board}</b>{join.routeros_version ? ` · RouterOS ${join.routeros_version}` : ''}</p>
+          <p>Serial number {join.serial ? <b>{join.serial}</b> : <span className="tag bad">None sent. A real router always sends one: cancel.</span>}<br />Model <b>{join.board}</b>{join.routeros_version ? ` · RouterOS ${join.routeros_version}` : ''}</p>
           <form action={confirmRouter} style={{ display: 'inline' }}>{hidden}<button>Yes, it matches</button></form>{' '}
           {cancel('No, cancel')}
           <p className="muted">Confirm by {when(join.expires_at)}.</p>

@@ -241,5 +241,28 @@ class Doors(unittest.TestCase):
         self.assertEqual(s[s.index('-d') + 1], '10.77.0.1/32')
 
 
+class WorkerJsonRead(unittest.TestCase):
+    """make-cloudflared-config.py (run as root by the helper) reads worker.json only if it is root's and not writable by others."""
+    def setUp(self):
+        spec2 = importlib.util.spec_from_file_location('mcc', os.path.join(HERE, '..', 'oracle', 'make-cloudflared-config.py'))
+        self.m = importlib.util.module_from_spec(spec2)
+        spec2.loader.exec_module(self.m)
+        d = tempfile.mkdtemp()
+        self.m.CONF, self.m.OUT = os.path.join(d, 'worker.json'), os.path.join(d, 'cf')
+        with open(self.m.CONF, 'w') as f:
+            json.dump({'routers': []}, f)
+
+    def test_refuses_symlink_and_others_files(self):
+        if os.getuid() == 0:
+            os.chmod(self.m.CONF, 0o666)
+        with self.assertRaises(SystemExit):  # not root's (or, as root, writable by others)
+            self.m.write_config('0' * 8 + '-0000-0000-0000-' + '0' * 12, extra=[('new-lodge', '10.77.0.15', pem())], quiet=True)
+        link = self.m.CONF + '.link'
+        os.symlink(self.m.CONF, link)
+        self.m.CONF = link
+        with self.assertRaises(SystemExit):
+            self.m.write_config('0' * 8 + '-0000-0000-0000-' + '0' * 12, extra=[('new-lodge', '10.77.0.15', pem())], quiet=True)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)

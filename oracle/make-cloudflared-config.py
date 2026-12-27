@@ -14,6 +14,7 @@ import json
 import os
 import re
 import ssl
+import stat
 import sys
 import tempfile
 import hashlib
@@ -51,8 +52,14 @@ def put(path, text, mode):
 def write_config(tunnel, extra=(), quiet=False):
     """Config for the routers in worker.json plus `extra` [(slug, address, cert_pem)], from routers that joined with a
     join file (cesspro-join-helper.py passes only checked ones). Everything is checked first, so a bad entry changes nothing."""
-    with open(CONF, encoding='utf-8') as f:
-        routers = json.load(f).get('routers', [])
+    # worker.json holds the first routers' passwords and keys. Run as root (by hand or by cesspro-join-helper.py), so
+    # read it only if it is a plain file of root's that nobody else can write. Only name, address and cert are used.
+    st = os.lstat(CONF)
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != 0 or st.st_mode & 0o022:
+        fail(CONF + ' must be a plain root-owned file nobody else can write')
+    fd = os.open(CONF, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, encoding='utf-8') as f:
+        routers = [{k: r.get(k) for k in ('name', 'address', 'cert_pem', 'cert_sha256')} for r in json.load(f).get('routers', [])]
     if not routers and not extra:
         fail('no routers in worker.json')
     plan = []
