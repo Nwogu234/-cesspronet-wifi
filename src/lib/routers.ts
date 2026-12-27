@@ -145,6 +145,22 @@ export async function saveReport(routerId: string, r: Report): Promise<{ session
         [routerId, JSON.stringify(u)]);
     }
     userCount = u.length;
+    // Copy each sold code's plan usage onto the code itself, so My WiFi can show it and keeps the last known
+    // figures once the router finishes or deletes the user. Router times are corrected by the router's clock skew.
+    // Counters never go backwards (a counter reset on the router must not make a plan look less used).
+    await q(
+      `update codes c
+          set first_used_at   = coalesce(u.activated_at - make_interval(secs => coalesce(r.clock_skew_seconds, 0)), c.first_used_at),
+              ends_at         = coalesce(u.expires_at - make_interval(secs => coalesce(r.clock_skew_seconds, 0)), c.ends_at),
+              data_used_bytes = greatest(coalesce(c.data_used_bytes, 0), u.bytes_in + u.bytes_out),
+              data_left_bytes = case when u.limit_bytes_total is not null
+                                     then greatest(0, u.limit_bytes_total - greatest(coalesce(c.data_used_bytes, 0), u.bytes_in + u.bytes_out)) end,
+              time_left_seconds = case when u.expires_at is not null
+                                       then greatest(0, extract(epoch from (u.expires_at - make_interval(secs => coalesce(r.clock_skew_seconds, 0)) - now())))::bigint end,
+              last_synced_at  = now()
+         from router_users u join routers r on r.id = u.router_id
+        where u.router_id = $1 and c.lodge_id = r.lodge_id and c.code = u.name and c.order_id is not null`,
+      [routerId]);
   }
 
   const rx = int(r.traffic?.rx), tx = int(r.traffic?.tx);

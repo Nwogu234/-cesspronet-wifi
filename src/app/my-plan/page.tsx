@@ -8,13 +8,7 @@ import { vapidPublicKey } from '@/lib/push';
 import { Notices } from '../notices';
 import { PushOptIn } from '../push-optin';
 import { CopyCode } from '../copy-code';
-
-function left(seconds: string | null, bytes: string | null): string | null {
-  const parts: string[] = [];
-  if (seconds !== null) { const s = Number(seconds); parts.push(s >= 86400 ? `${(s / 86400).toFixed(1)} days` : `${Math.round(s / 360) / 10} hours`); }
-  if (bytes !== null) parts.push(`${(Number(bytes) / 1024 ** 3).toFixed(2)} GB`);
-  return parts.length ? parts.join(' · ') + ' left' : null;
-}
+import { UsagePanel, usageOf, usageShort } from './usage';
 
 const connectUrl = (o: OrderView) =>
   `${hotspotLoginUrl(o.hotspot_login_url)}?username=${encodeURIComponent(o.code ?? '')}${o.code_password ? `&password=${encodeURIComponent(o.code_password)}` : ''}`;
@@ -31,8 +25,9 @@ export default async function MyWifi() {
   const [orders, pts] = await Promise.all([ordersForCustomer(customer.id, test), balance(customer.id, test)]);
   const key = vapidPublicKey();
   const lodgeIds = [...new Set(orders.map((o) => o.lodge_id))];
-  const [latest, ...earlier] = orders;
-  const synced = orders.some((o) => o.last_synced_at);
+  // The big ticket shows the plan in use right now, or else the newest one. Everything else is listed below, newest first.
+  const latest = orders.find((o) => usageOf(o).kind === 'active') ?? orders[0];
+  const earlier = orders.filter((o) => o !== latest);
   return (
     <>
       <h1 className="page-title">My WiFi</h1>
@@ -58,7 +53,7 @@ export default async function MyWifi() {
               <div className="ticket-code">{latest.code}</div>
               {latest.code_password && <div className="ticket-pw">Password <b>{latest.code_password}</b></div>}
               {latest.code_state === 'revoked' && <div className="note bad">This code has been cancelled.</div>}
-              {(() => { const l = left(latest.time_left_seconds, latest.data_left_bytes); return l && <div className="ticket-left"><b>{l}</b> <span>checked {when(latest.last_synced_at)}</span></div>; })()}
+              <UsagePanel u={usageOf(latest)} dark />
               <div className="ticket-actions">
                 <a className="btn" href={connectUrl(latest)}>Connect</a>
                 <CopyCode code={latest.code} />
@@ -75,9 +70,6 @@ export default async function MyWifi() {
         </section>
       )}
 
-      {latest && !synced && (
-        <p className="muted small">Your time starts counting on the WiFi itself, from the moment you first log in with the code.</p>
-      )}
 
       <Link href="/earn" className="points-strip">
         <span className="points-strip-star" aria-hidden="true">★</span>
@@ -87,20 +79,20 @@ export default async function MyWifi() {
 
       {earlier.length > 0 && (
         <>
-          <div className="section-head"><h2>Earlier codes</h2><span className="muted">{earlier.length}</span></div>
+          <div className="section-head"><h2>All your plans</h2><span className="muted">{earlier.length} earlier</span></div>
           <div className="list-group">
             {earlier.map((o) => (
               <details className="list-row code-row" key={o.id}>
                 <summary>
-                  <span className="list-txt"><b>{o.plan_name} · {o.lodge_name}</b><small>{when(o.paid_at ?? o.created_at)}</small></span>
+                  <span className="list-txt"><b>{o.plan_name} · {o.lodge_name}</b><small>{[usageShort(usageOf(o)), when(o.paid_at ?? o.created_at)].filter(Boolean).join(' · ')}</small></span>
                   <span className="code-row-code">{o.status === 'fulfilled' && o.code ? o.code : o.status === 'refunded' ? 'Refunded' : 'Refund due'}</span>
                 </summary>
                 <div className="code-row-body">
                   {o.code_password && <p>Password <b>{o.code_password}</b></p>}
                   {o.code_state === 'revoked' && <p className="bad-text">This code has been cancelled.</p>}
-                  {(() => { const l = left(o.time_left_seconds, o.data_left_bytes); return l && <p><b>{l}</b> (checked {when(o.last_synced_at)})</p>; })()}
+                  <UsagePanel u={usageOf(o)} />
                   <p className="muted small">{allowance(o)}<br />{bought(o)} · Ref {o.reference}</p>
-                  {o.status === 'fulfilled' && o.code && <div className="ticket-actions"><a className="btn sm" href={connectUrl(o)}>Connect</a><CopyCode code={o.code} /></div>}
+                  {o.status === 'fulfilled' && o.code && usageOf(o).kind !== 'finished' && <div className="ticket-actions"><a className="btn sm" href={connectUrl(o)}>Connect</a><CopyCode code={o.code} small /></div>}
                 </div>
               </details>
             ))}
