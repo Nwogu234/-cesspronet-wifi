@@ -10,8 +10,8 @@ import { redeemPoints } from '../my-plan/actions';
 import { testMode } from '@/lib/mode';
 import { ordersForCustomer } from '@/lib/orders';
 import { balance, history, rewards, POINTS_DAYS } from '@/lib/points';
-import { chosenLodge } from '@/lib/lodge-choice';
-import { LodgeBar } from '../remember-lodge';
+import { activeLodges, chosenLodge, mainLodge } from '@/lib/lodge-choice';
+import { LodgeAsk, LodgeBar } from '../remember-lodge';
 
 export const metadata: Metadata = {
   title: 'Earn · CessPoints and Cesspro Ambassadors',
@@ -157,9 +157,11 @@ export default async function Earn({ searchParams }: { searchParams: Promise<{ e
 /** The CessPoints tab: balance, progress to a free plan, swap points, and history. Moved here from My plan. */
 async function Points({ customerId, message }: { customerId: string | null; message?: string }) {
   const test = await testMode();
-  // Free plans for the guest's lodge only (CLEMENCE, 27 Dec). Points belong to the person, so the balance is the same everywhere.
-  const [allOffers, chosen, recent] = await Promise.all([rewards(test), chosenLodge(), customerId ? ordersForCustomer(customerId, test) : Promise.resolve([])]);
-  const lodge = chosen ?? (recent[0] ? { id: recent[0].lodge_id, name: recent[0].lodge_name, slug: recent[0].lodge_slug } : null);
+  // Points are used at the main lodge only (CLEMENCE, 27 Dec); the balance is the same everywhere.
+  // The bar shows the lodge being looked at; free plans come from the main lodge, else that lodge.
+  const [allOffers, viewing, main] = await Promise.all([rewards(test), chosenLodge(), customerId ? mainLodge(customerId) : Promise.resolve(null)]);
+  const shown = viewing ?? main;
+  const lodge = main ?? viewing;
   const offers = lodge ? allOffers.filter((o) => o.lodge_id === lodge.id) : allOffers;
   const cheapest = offers.length ? Math.min(...offers.map((o) => o.points_cost)) : null;
   const howTo = (
@@ -189,7 +191,8 @@ async function Points({ customerId, message }: { customerId: string | null; mess
   const pct = cheapest ? Math.min(100, (pts.points / cheapest) * 100) : 0;
   return (
     <>
-      {lodge && <LodgeBar name={lodge.name} />}
+      {shown ? <LodgeBar name={shown.name} /> : <LodgeAsk lodges={await activeLodges()} />}
+      {main && viewing && main.id !== viewing.id && <div className="note">Your points work at your main lodge, {main.name}.</div>}
       <section className="earn-hero" id="points">
         <p className="earn-k">Your CessPoints</p>
         <div className="earn-big">{pts.points.toLocaleString()}</div>

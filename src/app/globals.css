@@ -581,3 +581,9 @@ details.list-row > .code-row-body { padding:0 16px 14px; }
 .other-lodges { margin:16px 0; }
 .other-lodges > summary { cursor:pointer; color:var(--muted); font-size:.9rem; padding:8px 2px; }
 .other-lodges[open] > summary { margin-bottom:8px; }
+.lodge-ask { margin:4px 0 18px; }
+.lodge-ask h2 { margin:0 0 4px; }
+.lodge-ask p { margin:0 0 12px; }
+.lodge-main { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.lodge-main > span { display:flex; flex-direction:column; }
+.lodge-main > small { max-width:55%; text-align:right; }

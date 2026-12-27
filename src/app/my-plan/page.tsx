@@ -5,9 +5,9 @@ import { ordersForCustomer, type OrderView } from '@/lib/orders';
 import { testMode } from '@/lib/mode';
 import { balance } from '@/lib/points';
 import { vapidPublicKey } from '@/lib/push';
-import { chosenLodge } from '@/lib/lodge-choice';
+import { activeLodges, currentLodge } from '@/lib/lodge-choice';
 import { Notices } from '../notices';
-import { LodgeBar } from '../remember-lodge';
+import { LodgeAsk, LodgeBar } from '../remember-lodge';
 import { PushOptIn } from '../push-optin';
 import { CopyCode } from '../copy-code';
 import { UsagePanel, usageOf, usageShort } from './usage';
@@ -26,12 +26,11 @@ export default async function MyWifi() {
   const test = await testMode();
   const [orders, pts] = await Promise.all([ordersForCustomer(customer.id, test), balance(customer.id, test)]);
   const key = vapidPublicKey();
-  // Everything is about the guest's lodge (CLEMENCE, 27 Dec): the one they picked, else the one they last bought at.
-  const chosen = await chosenLodge();
-  const lodge = chosen ?? (orders[0] ? { id: orders[0].lodge_id, name: orders[0].lodge_name, slug: orders[0].lodge_slug } : null);
-  const here = lodge ? orders.filter((o) => o.lodge_id === lodge.id) : orders;
+  // Everything is about the guest's lodge (CLEMENCE, 27 Dec): the one on this phone, else their main lodge. None: ask first.
+  const lodge = await currentLodge(customer.id);
+  const here = lodge ? orders.filter((o) => o.lodge_id === lodge.id) : [];
   // Codes bought at other lodges never vanish: they sit behind a small "Codes from other lodges" link.
-  const elsewhere = lodge ? orders.filter((o) => o.lodge_id !== lodge.id) : [];
+  const elsewhere = lodge ? orders.filter((o) => o.lodge_id !== lodge.id) : orders;
   // The big ticket shows the plan in use right now, or else the newest one. Everything else is listed below, newest first.
   const latest = here.find((o) => usageOf(o).kind === 'active') ?? here[0];
   const earlier = here.filter((o) => o !== latest);
@@ -41,7 +40,9 @@ export default async function MyWifi() {
       {lodge && <LodgeBar name={lodge.name} />}
       <Notices lodgeIds={lodge ? [lodge.id] : []} />
 
-      {!latest && (
+      {!lodge && <LodgeAsk lodges={await activeLodges()} />}
+
+      {lodge && !latest && (
         <div className="empty">
           <div className="empty-ico" aria-hidden="true">📶</div>
           <b>{lodge ? `No codes for ${lodge.name} yet` : 'No codes yet'}</b>
@@ -94,7 +95,7 @@ export default async function MyWifi() {
 
       {elsewhere.length > 0 && (
         <details className="other-lodges">
-          <summary>Codes from other lodges ({elsewhere.length})</summary>
+          <summary>{lodge ? `Codes from other lodges (${elsewhere.length})` : `Your codes (${elsewhere.length})`}</summary>
           <PlanList orders={elsewhere} />
         </details>
       )}

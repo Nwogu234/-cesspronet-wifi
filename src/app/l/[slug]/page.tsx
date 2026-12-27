@@ -43,7 +43,7 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
   const first = customer?.full_name.split(/\s+/)[0];
   return (
     <>
-      <RememberLodge slug={slug} days={LODGE_COOKIE_DAYS} />
+      <RememberLodge slug={slug} days={LODGE_COOKIE_DAYS} loggedIn={Boolean(customer)} />
       <section className="app-hello">
         <div>
           <p className="app-hello-sub">{customer ? `${greeting()}, ${first}` : 'Welcome'}</p>
