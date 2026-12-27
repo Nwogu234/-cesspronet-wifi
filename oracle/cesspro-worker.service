@@ -15,8 +15,9 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-# Backups: read the drop boxes, write the encrypted copies and the schedule state. Nothing else is writable.
-ReadWritePaths=/var/lib/cesspro/drop /var/lib/cesspro/backups /var/lib/cesspro/state
+# Backups: read the drop boxes, write the encrypted copies and the schedule state. Router joins: write the
+# non-secret requests for the root helper (joins/) and joined routers (state/routers/). Nothing else is writable.
+ReadWritePaths=/var/lib/cesspro/drop /var/lib/cesspro/backups /var/lib/cesspro/state -/var/lib/cesspro/joins
 PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

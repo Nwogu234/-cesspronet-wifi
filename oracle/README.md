@@ -176,3 +176,54 @@ restore copies of the old keys.
 A new server WireGuard key also means each router's "cesspro oracle" peer must get the new server public key. The
 panel can't do that once MKController is gone, because the panel reaches routers only through that tunnel. So it is
 a reviewed router step, done at the lodge or from the lodge LAN, one router at a time with a backup first.
+
+## Add a new router with a join file (once set up, no server steps per router)
+
+Design and Gilfoyle's conditions: docs/router-join-design.md. Paschal's steps: docs/add-router-guide.md.
+For a NEW lodge router only. The four lodges set up by hand (.11-.14) stay in worker.json and are never touched.
+
+### One-time server setup (CLEMENCE's yes first; check each file's sha256 against the reviewed commit)
+
+```bash
+cd ~/cesspronet-wifi && git pull
+sudo install -m 755 oracle/cesspro-worker.py oracle/cesspro-join-helper.py oracle/make-cloudflared-config.py /opt/cesspro/
+sudo install -d -o cesspro-worker -g cesspro-worker -m 700 /var/lib/cesspro/joins /var/lib/cesspro/state/routers
+sudo install -d -o root -g root -m 755 /var/lib/cesspro/joins-done
+sudo install -m 644 oracle/cesspro-worker.service oracle/cesspro-join-helper.service oracle/cesspro-join-helper.path oracle/cesspro-join-helper.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now cesspro-join-helper.path cesspro-join-helper.timer
+sudo systemctl restart cesspro-worker
+journalctl -u cesspro-worker -n 5      # "started for 4 router(s), 0 of them joined with a join file"
+sudo systemctl start cesspro-join-helper && systemctl status cesspro-join-helper --no-pager | tail -3   # ran, no "refused"
+sudo wg show wg0 peers | wc -l          # still 4: the helper never changes the hand-made peers
+```
+
+- The helper's folder check needs `/var/lib/cesspro` owned by root and not group/other-writable (setup.sh made it so).
+- Nothing else opens on the server. Door rules (`iptables -S INPUT | grep cesspro-join-door`) appear only while a
+  router is joining, and only for its own address and port 8099.
+
+### One-time Cloudflare record (CLEMENCE's yes; Cloudflare 2FA is already on)
+
+DNS > Add record: CNAME, name `router-*`, target `<tunnel id>.cfargotunnel.com`, proxied (orange cloud). The Access
+app for `router-*.cesspronet.com` already covers every new router. The four existing `router-...` records stay.
+
+### One-time Vercel settings (Production; CLEMENCE's yes)
+
+- `JOIN_SERVER_ENDPOINT` = the server's public IP (the routers already use it).
+- `JOIN_SERVER_WG_KEY` = `sudo wg show wg0 public-key` (public).
+Without both, Add router makes no file ("This join file has run out").
+
+The join file talks to `https://cesspronet-wifi.vercel.app` (the same site the agent uses). It is set in one place:
+`SITE` in src/lib/router-joins.ts. When the lodges move to cesspronet.com, change it there and in the agent together.
+
+### What happens per router (nothing to type here)
+
+The router calls the site; the worker writes `/var/lib/cesspro/joins/<slug>.peer`; the helper adds the peer and the
+door rule; the router hands its API password to the worker inside the tunnel; the worker checks the certificate;
+Paschal taps Confirm; the worker gets the router key, saves `/var/lib/cesspro/state/routers/<slug>.json`, serves the
+router, pushes the key and writes `<slug>.host` so the helper adds `router-<slug>.cesspronet.com`.
+Remove router in the panel takes the peer, door rule, hostname and state file away again. It does not touch the router
+itself: to use that router again, run `routeros/cesspro-tunnel-undo.rsc` on it first.
+
+Weekly backups and closing telnet, ftp and api on a joined router are still the hand steps above, each with
+CLEMENCE's yes.
