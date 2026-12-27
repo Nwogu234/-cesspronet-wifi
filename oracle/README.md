@@ -190,6 +190,7 @@ sudo install -m 755 oracle/cesspro-worker.py oracle/cesspro-join-helper.py oracl
 sudo install -d -o cesspro-worker -g cesspro-worker -m 700 /var/lib/cesspro/joins /var/lib/cesspro/state/routers
 sudo install -d -o root -g root -m 755 /var/lib/cesspro/joins-done
 sudo install -m 644 oracle/cesspro-worker.service oracle/cesspro-join-helper.service oracle/cesspro-join-helper.path oracle/cesspro-join-helper.timer /etc/systemd/system/
+sudo install -m 644 oracle/cesspro-xtables-lock.conf /etc/tmpfiles.d/ && sudo systemd-tmpfiles --create /etc/tmpfiles.d/cesspro-xtables-lock.conf
 sudo systemctl daemon-reload
 sudo systemctl enable --now cesspro-join-helper.path cesspro-join-helper.timer
 sudo systemctl restart cesspro-worker
