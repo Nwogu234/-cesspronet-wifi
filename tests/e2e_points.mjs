@@ -1,7 +1,7 @@
 // CessPoints and Cesspro Ambassadors, end to end in a browser.
 // Needs: the site on :3111 with PAYMENT_MODE=fake, a database prepared as in docs/cesspoints-ambassadors.md
 // (Lospino D and BGL Old, a "Day plan" for 1,000 points with real codes DAYD1, DAYD2, DAYB1, a weekly plan with
-// WEEKD1, WEEKD2), Lord admin lord@test.local / local-test-pass-1, admin helper@test.local / local-test-pass-2.
+// WEEKD1, WEEKD2), each lodge with a router row that has agent_token_hash set (lodges sell only when on the panel), Lord admin lord@test.local / local-test-pass-1, admin helper@test.local / local-test-pass-2.
 // DATABASE_URL points at that database: the test moves one commission's 14-day wait into the past.
 import { createRequire } from 'node:module';
 import pg from 'pg';
@@ -54,15 +54,14 @@ await shot(c, 'points-500');
 
 // Lord admin adds points; a plain admin cannot see the form
 const helper = await adminLogin('helper@test.local', 'local-test-pass-2');
-await helper.goto(`${B}/admin/customers?s=ada`);
+const adaId = (await db.query(`select id from customers where email = 'ada@test.local'`)).rows[0].id;
+await helper.goto(`${B}/admin/users/${adaId}?tab=points`);
 ok((await text(helper)).includes('500 CessPoints') && !(await text(helper)).includes('Add or take away points'), 'admin sees points, no adjust form');
 const lord = await adminLogin('lord@test.local', 'local-test-pass-1');
-await lord.goto(`${B}/admin/customers?s=ada`);
-await lord.getByText('Add or take away points').click();
+await lord.goto(`${B}/admin/users/${adaId}?tab=points`);
 await lord.fill('input[name=points]', '1200'); await lord.fill('input[name=note]', 'Welcome gift');
-await lord.getByRole('button', { name: 'Save' }).click(); await lord.waitForURL(/pts=/);
+await lord.getByRole('button', { name: 'Save points' }).click(); await lord.waitForURL(/pts=/);
 ok((await text(lord)).includes('1,700 CessPoints'), 'Lord admin added 1,200 points');
-await lord.fill('input[name=s]', 'ada');
 
 // redeem: two taps at once must not spend twice (1,700 points = one free day only)
 await c.goto(`${B}/earn`);
@@ -112,8 +111,17 @@ ok(true, 'bank details saved');
 
 // a hotel owner opens the link and asks for a quote
 const h = await (await browser.newContext()).newPage();
-await h.goto(`${B}/r/${code.toLowerCase()}`);
-ok(h.url().endsWith('/#quote') && (await h.inputValue('input[name=ref]')) === code, 'share link fills the code in on the quote form');
+// the link opens Cesspro's WhatsApp with the code in the message, and counts the opening
+const wa = await fetch(`${B}/r/${code.toLowerCase()}`, { redirect: 'manual' });
+const waTo = wa.headers.get('location') ?? '';
+ok(wa.status === 303 && waTo.startsWith('https://wa.me/2347052313456?text=') && decodeURIComponent(waTo).includes(`Ambassador code: ${code}`), 'link opens WhatsApp with the code in the message: ' + decodeURIComponent(waTo).slice(0, 110));
+const bad = await fetch(`${B}/r/NOSUCHCODE`, { redirect: 'manual' });
+ok(!decodeURIComponent(bad.headers.get('location') ?? '').includes('Ambassador code'), 'an unknown code opens WhatsApp without a code');
+const clicks = await db.query('select sum(clicks)::int n from ambassador_click_days');
+ok(clicks.rows[0].n === 1, 'one opening counted, the unknown code not counted');
+// the form version, for people without WhatsApp
+await h.goto(`${B}/r/${code.toLowerCase()}?to=form`);
+ok(h.url().endsWith('/#quote') && (await h.inputValue('input[name=ref]')) === code, 'form link fills the code in on the quote form');
 await h.fill('input[name=name]', 'Mr Okafor'); await h.fill('input[name=phone]', '08055556666');
 await h.fill('input[name=organisation]', 'Grand Lodge Hotel');
 await h.check('input[value="Network installation"]');
@@ -128,6 +136,29 @@ ok(leads.rows.length === 2 && leads.rows[0].linked && !leads.rows[1].linked, 'ho
 
 await s.goto(`${B}/earn?tab=cash`);
 ok((await text(s)).includes('Grand Lodge Hotel') && !(await text(s)).includes('08055556666') && !(await text(s)).includes('2348055556666'), 'ambassador sees the introduction, not the phone number');
+
+// staff: a customer who wrote on WhatsApp, typed in by hand with the code from their message
+await helper.goto(`${B}/admin/leads`);
+await helper.fill('form:has(button:text("Add lead")) input[name=name]', 'Mama Ngozi');
+await helper.fill('form:has(button:text("Add lead")) input[name=phone]', '08012121212');
+await helper.fill('form:has(button:text("Add lead")) input[name=ref]', code.toLowerCase());
+await helper.getByRole('button', { name: 'Add lead' }).click(); await helper.waitForURL(/saved=1/);
+await helper.goto(`${B}/admin/leads`);
+await helper.fill('form:has(button:text("Add lead")) input[name=name]', 'Wrong Code');
+await helper.fill('form:has(button:text("Add lead")) input[name=phone]', '08013131313');
+await helper.fill('form:has(button:text("Add lead")) input[name=ref]', 'ZZZZ99');
+await helper.getByRole('button', { name: 'Add lead' }).click(); await helper.waitForURL(/e=/);
+ok((await text(helper)).includes('No active ambassador'), 'a wrong code is refused with a message, not dropped');
+await helper.fill('form:has(button:text("Add lead")) input[name=name]', 'Later Code');
+await helper.fill('form:has(button:text("Add lead")) input[name=phone]', '08014141414');
+await helper.getByRole('button', { name: 'Add lead' }).click(); await helper.waitForURL(/saved=1/);
+await helper.locator('details', { hasText: 'Later Code' }).locator('input[name=ref]').fill(code);
+await helper.locator('details', { hasText: 'Later Code' }).getByRole('button', { name: 'Add code' }).click();
+await helper.locator('details', { hasText: 'Later Code' }).getByText(`From ambassador ${code}`).waitFor();
+const manual = await db.query(`select name, ambassador_id is not null linked from service_leads where source = 'manual' order by name`);
+const got2 = manual.rows.map((r) => `${r.name}:${r.linked}`).join(',');
+ok(got2 === 'Later Code:true,Mama Ngozi:true', 'code typed when adding, and added later, both link the ambassador: ' + got2);
+await db.query(`delete from service_leads where source = 'manual'`);
 
 // staff: lead -> job -> done and paid -> commission
 await lord.goto(`${B}/admin/leads`);
@@ -154,7 +185,7 @@ await helper.goto(`${B}/admin/ambassadors`);
 ok((await text(helper)).includes('₦40,000') && !(await helper.getByRole('button', { name: 'Approve' }).count()), 'plain admin sees it but cannot approve');
 ok(!(await text(helper)).includes('8033334444') && (await text(helper)).includes('••••••4444'), 'plain admin sees only the last 4 digits of the account');
 await lord.goto(`${B}/admin/ambassadors`);
-ok((await text(lord)).includes('8033334444') && (await text(lord)).includes('Bank details were added or changed today'), 'Lord admin sees the full account and the recent-change warning');
+ok((await text(lord)).includes('8033334444') && (await text(lord)).includes('Bank details changed today'), 'Lord admin sees the full account and the recent-change warning');
 await shot(lord, 'admin-commissions');
 await lord.getByRole('button', { name: 'Approve' }).click(); await lord.waitForURL(/saved=1/);
 await lord.fill('input[name=transfer_ref]', 'TRF-E2E-1');

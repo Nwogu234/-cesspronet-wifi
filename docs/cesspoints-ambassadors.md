@@ -14,7 +14,8 @@ Approved by Clemence on 24 Dec 2026, build started 27 Dec 2026.
 
 ## Ambassadors (students, cash commission)
 
-- Join at `/earn` with a customer account. Each gets a code (e.g. CHIOMA27) and a link `/r/CODE`, which remembers the code for 90 days and fills it in on the home page quote form.
+- Join at `/earn` with a customer account. Each gets a code (e.g. CHIOMA27) and a link `/r/CODE`. The link counts the opening (per ambassador per day, `ambassador_click_days`; unknown or paused codes are not counted) and opens Cesspro's WhatsApp with a written message that ends `Ambassador code: CODE`. The number is `SALES_WHATSAPP`, else `SUPPORT_WHATSAPP`, else the first `SUPPORT_PHONES` number (0705 231 3456 by default). `/r/CODE?to=form` is for people without WhatsApp: it remembers the code for 90 days and fills it in on the home page quote form.
+- A WhatsApp chat becomes a lead when staff add it in Admin > Leads with the code from the message ("Ambassador code", or "Add code" on a lead that has none). A wrong, paused or self code is refused with a message. Removing a code stays Lord-admin only.
 - A quote request is linked to an active ambassador unless: the code is wrong or paused, the phone or email is the ambassador's own, or the same phone asked in the last 90 days without that ambassador.
 - Commission: 10% of the job's labour fee (`service_jobs.labour_kobo`), or 3% of the whole quote when the job's service says Solar. Materials sourcing alone earns nothing (2% was not reconfirmed).
 - A commission is made when the job is done and paid in full, waits 14 days, then a Lord admin approves it (amount can be corrected with a note) and marks it paid with the bank transfer reference. Rates are stored on each commission.

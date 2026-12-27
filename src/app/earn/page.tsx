@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { currentCustomer } from '@/lib/auth';
 import { naira, when } from '@/lib/format';
-import { ambassadorFor, LABOUR_RATE_BP, leadsFor, LEAD_DAYS, pct, SOLAR_RATE_BP, totalsFor, WAIT_DAYS } from '@/lib/ambassadors';
+import { ambassadorFor, clicksFor, LABOUR_RATE_BP, leadsFor, LEAD_DAYS, pct, SOLAR_RATE_BP, totalsFor, WAIT_DAYS } from '@/lib/ambassadors';
 import { siteUrl } from '@/lib/paystack';
 import { label } from '@/lib/services';
 import { joinAmbassadors, saveBank } from './actions';
@@ -32,9 +32,9 @@ export default async function Earn({ searchParams }: { searchParams: Promise<{ e
   );
   if (tab === 'points') return <><h1 className="page-title">Earn</h1>{tabs}<Points customerId={customer?.id ?? null} message={sp.pts} /></>;
   const me = customer ? await ambassadorFor(customer.id) : null;
-  const [leads, totals] = me ? await Promise.all([leadsFor(me.id), totalsFor(me.id)]) : [[], null];
+  const [leads, totals, clicks] = me ? await Promise.all([leadsFor(me.id), totalsFor(me.id), clicksFor(me.id)]) : [[], null, 0];
   const link = me ? `${siteUrl()}/r/${me.code}` : '';
-  const shareText = me ? `Cesspro Networks installs internet, WiFi, CCTV and solar for hotels, lodges, homes and businesses. Ask them for a quote here: ${link}` : '';
+  const shareText = me ? `Need internet, WiFi, CCTV or solar? Chat with Cesspro Networks on WhatsApp: ${link}` : '';
 
   return (
     <>
@@ -55,8 +55,9 @@ export default async function Earn({ searchParams }: { searchParams: Promise<{ e
           {me.status === 'paused' && <div className="note warn">Your ambassador account is paused. Contact Cesspro if this is a mistake.</div>}
           <p className="eyebrow">Your code</p>
           <div className="code sm">{me.code}</div>
-          <label htmlFor="my-link">Your share link</label>
+          <label htmlFor="my-link">Your link</label>
           <input id="my-link" readOnly value={link} />
+          <p className="muted" style={{ marginTop: 6 }}>Opens WhatsApp to Cesspro with your code in the message. Opened {clicks} time{clicks === 1 ? '' : 's'} in 30 days.<br />No WhatsApp? Use <span style={{ userSelect: 'all' }}>{link}?to=form</span></p>
           <p style={{ marginTop: 10 }}>
             <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer">Share on WhatsApp</a>
           </p>
@@ -115,7 +116,7 @@ export default async function Earn({ searchParams }: { searchParams: Promise<{ e
       <h2>How it works</h2>
       <ol className="card steps-plain">
         <li><b>Share your link or code</b> with anyone who needs internet, CCTV or solar.</li>
-        <li><b>They ask for a quote</b> on the Cesspro site.</li>
+        <li><b>They tap it and send the WhatsApp message.</b> Your code is in it. Ask them not to delete it.</li>
         <li><b>Cesspro does the rest:</b> quotes, installs and collects payment.</li>
         <li><b>You get paid</b> by bank transfer, {WAIT_DAYS} days after the customer has paid in full.</li>
       </ol>

@@ -7,7 +7,7 @@ import { approveCommission, cancelCommission, markCommissionPaid, setAmbassadorS
 
 type Row = {
   id: string; code: string; status: string; created_at: Date; full_name: string; phone: string | null; email: string | null;
-  bank_name: string | null; account_number: string | null; account_name: string | null; bank_changed_at: Date | null; leads: number; won: number; owed: string | null; paid: string | null;
+  bank_name: string | null; account_number: string | null; account_name: string | null; bank_changed_at: Date | null; clicks: number; leads: number; won: number; owed: string | null; paid: string | null;
 };
 type Commission = {
   id: string; status: string; rule: string; basis_kobo: string; rate_bp: number; amount_kobo: string; payable_from: Date; note: string | null;
@@ -41,6 +41,7 @@ export default async function Ambassadors({ searchParams }: { searchParams: Prom
   const people = tab === 'people' ? await q<Row>(
     `select a.id, a.code, a.status, a.created_at, cu.full_name, cu.phone, cu.email, a.bank_name, a.account_number, a.account_name, a.bank_changed_at,
             (select count(*)::int from service_leads l where l.ambassador_id = a.id) leads,
+            (select coalesce(sum(clicks), 0)::int from ambassador_click_days d where d.ambassador_id = a.id and d.day > current_date - 30) clicks,
             (select count(*)::int from service_leads l where l.ambassador_id = a.id and l.status = 'won') won,
             (select sum(amount_kobo) from commissions c where c.ambassador_id = a.id and c.status in ('waiting','approved')) owed,
             (select sum(amount_kobo) from commissions c where c.ambassador_id = a.id and c.status = 'paid') paid
@@ -120,11 +121,12 @@ export default async function Ambassadors({ searchParams }: { searchParams: Prom
         <>
           {people.length === 0 && <div className="note">Nobody yet. Students join at /earn.</div>}
           {people.length > 0 && (
-            <table><thead><tr><th>Name</th><th>Code</th><th>Leads</th><th>Won</th><th>Owed</th><th>Paid</th><th>Bank</th><th></th></tr></thead><tbody>
+            <table><thead><tr><th>Name</th><th>Code</th><th>Link opened (30 days)</th><th>Leads</th><th>Won</th><th>Owed</th><th>Paid</th><th>Bank</th><th></th></tr></thead><tbody>
               {people.map((p) => (
                 <tr key={p.id}>
                   <td>{p.full_name}<br /><span className="muted">{p.phone ? `+${p.phone}` : p.email} · joined {when(p.created_at)}</span>{p.status === 'paused' && <> <span className="tag bad">Paused</span></>}</td>
                   <td>{p.code}</td>
+                  <td style={{ fontVariantNumeric: 'tabular-nums' }}>{p.clicks}</td>
                   <td style={{ fontVariantNumeric: 'tabular-nums' }}>{p.leads}</td>
                   <td style={{ fontVariantNumeric: 'tabular-nums' }}>{p.won}</td>
                   <td style={{ fontVariantNumeric: 'tabular-nums' }}>{naira(Number(p.owed ?? 0))}</td>
