@@ -13,15 +13,19 @@ await p.goto(`${B}/connect?router=PINK%20LODGE%20ROUTER`);
 ok(p.url().endsWith('/l/okc-lodge'), 'old router name leads to OKC Lodge');
 // buy without account -> login -> register
 await p.locator('.plan-row', { hasText: '2days 6gb' }).getByRole('button', { name: 'Buy' }).click();
-await p.waitForURL(/\/login/);
-await p.getByRole('link', { name: 'Create an account' }).click();
-await p.fill('#name', 'Ada Test'); await p.fill('#phone', '0801 234 5678'); await p.fill('#password', 'secret12');
+// a new buyer is sent straight to Create account (older builds went to Log in first)
+await p.waitForURL(/\/(login|register)/);
+if (p.url().includes('/login')) await p.getByRole('link', { name: 'Create an account' }).click();
+await p.fill('#name', 'Ada Test'); await p.fill('#email', 'ada@test.local'); await p.fill('#phone', '0801 234 5678'); await p.fill('#password', 'secret12');
 await p.check('input[name=consent]');
 await p.getByRole('button', { name: 'Create account' }).click();
-await p.waitForURL(/\/l\/okc-lodge/);
-ok(true, 'registered and returned to the lodge page');
-await p.locator('.plan-row', { hasText: '2days 6gb' }).getByRole('button', { name: 'Buy' }).click();
-await p.waitForURL(/\/pay\/fake/);
+// after sign-up the chosen plan goes straight to payment (older builds returned to the lodge page first)
+await p.waitForURL(/\/(l\/okc-lodge|pay\/fake)/);
+ok(true, 'registered and carried on with the chosen plan');
+if (!p.url().includes('/pay/fake')) {
+  await p.locator('.plan-row', { hasText: '2days 6gb' }).getByRole('button', { name: 'Buy' }).click();
+  await p.waitForURL(/\/pay\/fake/);
+}
 const ref = new URL(p.url()).searchParams.get('reference');
 // callback before paying must NOT show a code
 const p2 = await ctx.newPage();
@@ -41,14 +45,14 @@ ok((await p.textContent('main')).includes(code), 'code listed under My plan');
 const ctx2 = await browser.newContext();
 const q = await ctx2.newPage();
 await q.goto(`${B}/register`);
-await q.fill('#name', 'Bola Other'); await q.fill('#phone', '08099999999'); await q.fill('#password', 'secret12'); await q.check('input[name=consent]');
+await q.fill('#name', 'Bola Other'); await q.fill('#email', 'bola@test.local'); await q.fill('#phone', '08099999999'); await q.fill('#password', 'secret12'); await q.check('input[name=consent]');
 await q.getByRole('button', { name: 'Create account' }).click();
 await q.waitForURL((u) => !/login|register/.test(u.pathname));
 const r = await q.goto(`${B}/pay/callback?reference=${ref}`);
 ok(r.status() === 404 && !(await q.content()).includes(code), 'other customer cannot open the receipt');
 // duplicate phone
 await q.goto(`${B}/logout`); await q.goto(`${B}/register`);
-await q.fill('#name', 'Dup'); await q.fill('#phone', '+2348012345678'); await q.fill('#password', 'secret12'); await q.check('input[name=consent]');
+await q.fill('#name', 'Dup'); await q.fill('#email', 'dup@test.local'); await q.fill('#phone', '+2348012345678'); await q.fill('#password', 'secret12'); await q.check('input[name=consent]');
 await q.getByRole('button', { name: 'Create account' }).click();
 await q.waitForURL(/register\?e=/);
 ok((await q.textContent('main')).includes('already has an account'), 'duplicate phone refused');

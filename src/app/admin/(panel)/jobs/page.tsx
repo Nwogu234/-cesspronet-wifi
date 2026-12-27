@@ -73,7 +73,7 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ s
   return (
     <>
       <h1>Jobs</h1>
-      <p className="muted">Installations and other paid work. Add one here, or turn a lead into a job from <Link href="/admin/leads">Leads</Link>.</p>
+      <p className="muted">Paid work. Add one, or turn a lead into a job in <Link href="/admin/leads">Leads</Link>.</p>
       {sp.e && <div className="note bad">{sp.e}</div>}
       {sp.saved && <div className="note ok">Saved.</div>}
       <datalist id="svc-options">{SERVICE_OPTIONS.map((o) => <option key={o} value={o} />)}</datalist>

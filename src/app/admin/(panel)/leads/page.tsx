@@ -33,7 +33,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
   return (
     <>
       <h1>Leads</h1>
-      <p className="muted">Quote requests from the services page, and leads you add by hand. Turn a lead into a job when the client says yes.</p>
+      <p className="muted">Quote requests. Make a job when the client says yes.</p>
       {sp.e && <div className="note bad">{sp.e}</div>}
       {sp.saved && <div className="note ok">Saved.</div>}
 
@@ -66,7 +66,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
                 {l.location && <p className="muted">Location: {l.location}</p>}
                 {l.message && <p className="lead-msg">{l.message}</p>}
                 {l.amb_code && (
-                  <p className="muted">Sent by {l.amb_name} ({l.amb_code}). When the job is done and paid, they earn commission.
+                  <p className="muted">Sent by {l.amb_name} ({l.amb_code}). They earn commission when it&apos;s paid.
                     {owner && <> If Cesspro already had this customer, <button form={`unlink-${l.id}`} className="alt sm">remove the ambassador</button></>}</p>
                 )}
               </div>

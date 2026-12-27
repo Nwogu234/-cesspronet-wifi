@@ -46,7 +46,7 @@ export default async function Stock() {
         </tbody>
       </table></div>
       <h2 id="batches">Batches with unused codes</h2>
-      <p className="muted">If a batch is no longer valid on the router, retire it so its codes are never sold.</p>
+      <p className="muted">Retire a batch that no longer works on the router.</p>
       <div className="scroll"><table>
         <thead><tr><th>Lodge</th><th>Batch</th><th>Unused</th><th>Total</th><th></th></tr></thead>
         <tbody>

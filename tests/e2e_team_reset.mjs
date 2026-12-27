@@ -23,7 +23,7 @@ await p.locator('.card', { hasText: 'Paschal Test' }).getByRole('button', { name
 const link = await p.textContent('code'); ok(link?.includes('/reset-password?t='), 'Lord admin gets a reset link');
 const q = await (await b.newContext()).newPage(); await q.goto(link);
 await q.fill('input[name=password]', 'brandnewpass99'); await q.fill('input[name=password2]', 'brandnewpass99');
-await q.getByRole('button').last().click(); await q.waitForLoadState('networkidle');
-ok(q.url().includes('/profile'), 'team reset link sets a new password');
+await q.getByRole('button', { name: 'Save new password' }).click(); await q.waitForURL((u) => !u.pathname.startsWith('/reset-password'));
+ok(q.url().includes('/profile'), 'team reset link sets a new password: ' + q.url());
 const r = await (await b.newContext()).newPage(); await r.goto(link); ok(!(await r.$('input[name=password2]')), 'link works once only');
 await b.close(); await db.end();

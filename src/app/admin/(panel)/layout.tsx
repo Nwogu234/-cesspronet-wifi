@@ -67,7 +67,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         {test && (
           <form action={setTestMode} className="mode-bar on">
             <input type="hidden" name="on" value="0" />
-            <strong>TEST MODE is on for your login only.</strong> You are seeing test codes and test sales, and anything you buy uses test payments. Guests are not affected. <button className="sm">Back to real sales</button>
+            <strong>TEST MODE</strong> (only you). Test codes and payments. Guests are not affected. <button className="sm">Back to real sales</button>
           </form>
         )}
         <SectionTabs sections={sections} />

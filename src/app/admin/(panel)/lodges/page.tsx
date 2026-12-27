@@ -17,7 +17,7 @@ export default async function Lodges({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <h1>Lodge settings</h1>
-      <p className="muted">One lodge is one router. Each has its own plans, prices and codes.</p>
+      <p className="muted">One lodge, one router, its own plans.</p>
       {sp.e && <div className="note bad">{sp.e}</div>}
       {sp.saved && <div className="note ok">Saved.</div>}
       {!owner && <div className="note">Only a Lord admin can add, change or remove lodges.</div>}

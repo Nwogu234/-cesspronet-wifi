@@ -259,6 +259,15 @@ main:has(.admin-shell) { max-width:none; padding:0; }
 .lodge-tile .muted { font-size:.8rem; }
 .state-dot { width:9px; height:9px; border-radius:50%; background:#c7c7cc; flex:0 0 auto; }
 .state-dot.ok { background:#30d158; box-shadow:0 0 0 3px rgba(48,209,88,.18); } .state-dot.bad { background:var(--bad); }
+.state-dot.wait { background:#ff9f0a; animation:dot-pulse 1.2s ease-in-out infinite; }
+@keyframes dot-pulse { 50% { opacity:.35; } }
+@media (prefers-reduced-motion: reduce) { .state-dot.wait { animation:none; } }
+.tag.wait { background:#fff4e0; color:#9a5b00; }
+/* Refresh sits at the right, above the tiles (and beside the name on one router's page) */
+.tiles-bar { display:flex; justify-content:flex-end; align-items:center; margin:4px 0 -4px; }
+.refresh-btn { min-height:34px; }
+.refresh-btn:disabled { opacity:.6; cursor:default; }
+.router-head .refresh-btn { margin-left:auto; }
 
 /* One router's page */
 .router-head { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:4px; }
