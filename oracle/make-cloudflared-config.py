@@ -7,6 +7,8 @@ Each router in worker.json gets the hostname router-<slug>.cesspronet.com (slug 
 "Lospino D" -> router-lospino-d), forwarded only to https://<its 10.77.0.x>:8443, trusting only the cert pinned
 in worker.json (caPool), checked against its tunnel address (originServerName). Never noTLSVerify. Anything else
 gets 404. Prints the hostnames, no secrets. Run it again after add-router.py adds a router, then restart.
+Routers that joined with a join file are added by cesspro-join-helper.py, which calls write_config() itself. Note: run
+by hand, this writes only the worker.json routers; the helper's next run (within a minute) puts the joined ones back.
 """
 import json
 import os
@@ -46,33 +48,40 @@ def put(path, text, mode):
         raise
 
 
-def main():
-    if os.geteuid() != 0:
-        fail('run with sudo')
-    if len(sys.argv) != 2 or not re.match(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', sys.argv[1]):
-        fail('usage: make-cloudflared-config.py <tunnel id, the uuid cloudflared printed>')
-    tunnel = sys.argv[1]
+def write_config(tunnel, extra=(), quiet=False):
+    """Config for the routers in worker.json plus `extra` [(slug, address, cert_pem)], from routers that joined with a
+    join file (cesspro-join-helper.py passes only checked ones). Everything is checked first, so a bad entry changes nothing."""
     with open(CONF, encoding='utf-8') as f:
         routers = json.load(f).get('routers', [])
-    if not routers:
+    if not routers and not extra:
         fail('no routers in worker.json')
-    # Check every router first, so a bad entry changes nothing.
     plan = []
     seen = set()
+    addrs = set()
     for r in routers:
         addr = str(r.get('address', ''))
-        if not re.match(r'^10\.77\.0\.1[1-9]$', addr):
-            fail('router address ' + repr(addr) + ' is not 10.77.0.11-19')
+        if not re.match(r'^10\.77\.0\.(1[1-9]|[2-9][0-9])$', addr):
+            fail('router address ' + repr(addr) + ' is not 10.77.0.11-99')
         pem = r.get('cert_pem', '')
         if pem.count('-----BEGIN CERTIFICATE-----') != 1:
             fail(r.get('name', '?') + ' has no single pinned cert')
         if hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest() != r.get('cert_sha256', '').replace(':', '').lower():
             fail(r.get('name', '?') + ': the cert does not match its pinned fingerprint')
-        s = slug(r['name'])
+        plan.append((slug(r['name']), addr, pem))
+    for s, addr, pem in extra:
+        if not re.match(r'^[a-z0-9][a-z0-9-]{0,39}$', s) or not re.match(r'^10\.77\.0\.(1[5-9]|[2-9][0-9])$', addr):
+            fail('joined router ' + repr(s) + ' has a bad name or address')
+        if pem.count('-----BEGIN CERTIFICATE-----') != 1:
+            fail(s + ' has no single pinned cert')
+        ssl.PEM_cert_to_DER_cert(pem)
+        plan.append((s, addr, pem))
+    for s, addr, _ in plan:
         if s in seen:
             fail('two routers make the same hostname ' + s)
+        if addr in addrs:
+            fail('two routers have the address ' + addr)
         seen.add(s)
-        plan.append((s, addr, pem))
+        addrs.add(addr)
     os.makedirs(OUT, mode=0o755, exist_ok=True)
     lines = ['tunnel: ' + tunnel, 'ingress:']
     for s, addr, pem in plan:
@@ -87,10 +96,20 @@ def main():
             '      originServerName: ' + addr,
             '      noTLSVerify: false',
         ]
-        print(host + ' -> ' + addr + ':8443')
+        if not quiet:
+            print(host + ' -> ' + addr + ':8443')
     lines += ['  - service: http_status:404', '']
     put(os.path.join(OUT, 'config.yml'), '\n'.join(lines), 0o644)
-    print('wrote ' + OUT + '/config.yml; restart cesspro-cloudflared')
+    if not quiet:
+        print('wrote ' + OUT + '/config.yml; restart cesspro-cloudflared')
+
+
+def main():
+    if os.geteuid() != 0:
+        fail('run with sudo')
+    if len(sys.argv) != 2 or not re.match(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', sys.argv[1]):
+        fail('usage: make-cloudflared-config.py <tunnel id, the uuid cloudflared printed>')
+    write_config(sys.argv[1])
 
 
 if __name__ == '__main__':

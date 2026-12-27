@@ -57,3 +57,15 @@ export async function takeWorkerFlag(): Promise<string | null> {
   const v = await redis(['GETDEL', WORKER_KEY]);
   return v === 'c' || v === 'r' ? v : null;
 }
+
+// A router join moved on (called in, confirmed, cancelled or removed): the worker should collect joins now.
+// Its own key, so it never hides or replaces a "c" or "r" for the worker.
+const JOIN_KEY = 'rf:worker:j';
+
+export async function flagJoins() {
+  await redis(['SET', JOIN_KEY, 'j', 'EX', 86400]);
+}
+
+export async function takeJoinFlag(): Promise<boolean> {
+  return (await redis(['GETDEL', JOIN_KEY])) === 'j';
+}

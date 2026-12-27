@@ -6,7 +6,9 @@ import { one, q } from '@/lib/db';
 import { ago, when } from '@/lib/format';
 import { flagWatching } from '@/lib/router-flags';
 import { TOKEN_COOKIE } from '@/lib/routers';
+import { currentJoin } from '@/lib/router-joins';
 import { RefreshButton, RouterStatus, StatusCheck } from '../../status-check';
+import { JoinCard, RemoveRouter } from './join-card';
 import { backupNow, cancelCommand, confirmCommand, createCodes, issueAgentToken, topUp, userAction } from '../../../router-actions';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -64,6 +66,9 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
     q<{ id: string; name: string }>('select id, name from plans where lodge_id = $1 and active order by sort_order, name', [lodgeId]),
   ]) : [[], [], [], await q<{ id: string; name: string }>('select id, name from plans where lodge_id = $1 and active order by sort_order, name', [lodgeId])];
   const reporting = !!r?.has_token;
+  const join = owner ? await currentJoin(lodgeId) : null;
+  // Add router shows while the lodge has no router on the panel, or while a join is going.
+  const showJoin = owner && (!!join ? join.status !== 'joined' : !reporting);
   const backups = r ? await q<{ file_name: string; bytes: string; sha256: string; taken_at: Date }>(
     'select file_name, bytes::text, sha256, taken_at from router_backups where router_id = $1 order by taken_at desc limit 8', [r.id]) : [];
 
@@ -99,6 +104,8 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
 
       {sp.e && <div className="note bad">{sp.e}</div>}
       {sp.ok && <div className="note ok">{sp.ok}</div>}
+
+      {showJoin && <JoinCard lodgeId={lodgeId} join={join} />}
 
       <nav className="page-tabs" aria-label="Router sections">
         {tabs.map((t) => (
@@ -220,7 +227,9 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
           <h2>Router key</h2>
           {token && <div className="note warn"><strong>Copy this key now. It is shown only once:</strong><br /><code style={{ wordBreak: 'break-all' }}>{token}</code></div>}
           <p className="muted">The router reports with this key. {r?.token_created_at ? `Current key made ${when(r.token_created_at)}.` : 'No key yet.'}</p>
-          {r?.has_token ? (
+          {join?.status === 'joined' ? (
+            <p className="muted">This router joined with a join file. The server keeps its key.</p>
+          ) : r?.has_token ? (
             <details>
               <summary className="btn alt">Replace router key</summary>
               <div className="note warn">Cuts this router off until the new key is pasted on the server (add-router.py --set-key). Only do it if you can paste it now.</div>
@@ -229,6 +238,7 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
           ) : (
             <form action={issueAgentToken}><input type="hidden" name="lodge_id" value={lodgeId} /><button className="alt">Make router key</button></form>
           )}
+          {join?.status === 'joined' && <RemoveRouter lodgeId={lodgeId} />}
         </div>
       )}
     </>

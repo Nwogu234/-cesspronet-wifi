@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the Cesspro join helper when the worker writes a join request
+
+[Path]
+PathChanged=/var/lib/cesspro/joins
+Unit=cesspro-join-helper.service
+
+[Install]
+WantedBy=multi-user.target

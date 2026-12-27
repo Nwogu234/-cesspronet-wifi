@@ -7,6 +7,7 @@ import { requireOwner } from '@/lib/auth';
 import { str } from '@/lib/format';
 import { testMode } from '@/lib/mode';
 import { flagCommands } from '@/lib/router-flags';
+import { cancelOrRemove, confirmJoin, JOIN_COOKIE, startJoin } from '@/lib/router-joins';
 import { newAgentToken, newCodes, TOKEN_COOKIE } from '@/lib/routers';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -132,4 +133,35 @@ export async function backupNow(form: FormData) {
   if (!UUID.test(lodgeId)) back(lodgeId, 'That lodge was not found.', false, 'history');
   await queue(lodgeId, 'backup_pull', {}, admin.id);
   back(lodgeId, 'Backup asked for. The server makes it at its next check, usually within a minute.', true, 'history');
+}
+
+// ---------------------------------------------------------------- add a new router (docs/router-join-design.md)
+
+/** Start a join for a lodge with no router on the panel. The code goes to the page in a short cookie, never the URL. */
+export async function addRouter(form: FormData) {
+  const admin = await requireOwner();
+  const lodgeId = str(form, 'lodge_id');
+  const r = await startJoin(lodgeId, admin.id);
+  if (!r.ok) back(lodgeId, r.error);
+  (await cookies()).set(JOIN_COOKIE, (r as { code: string }).code, { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: `/admin/routers/${lodgeId}`, maxAge: 3600 });
+  back(lodgeId, 'Join file ready. Download it now.', true);
+}
+
+/** After checking the serial number and board against the sticker on the router. */
+export async function confirmRouter(form: FormData) {
+  const admin = await requireOwner();
+  const lodgeId = str(form, 'lodge_id');
+  const err = await confirmJoin(lodgeId, admin.id);
+  if (err) back(lodgeId, err);
+  (await cookies()).delete({ name: JOIN_COOKIE, path: `/admin/routers/${lodgeId}` });
+  back(lodgeId, 'Confirmed. The router joins in about a minute.', true);
+}
+
+/** Cancel an unfinished join, or remove a router that joined with a join file. */
+export async function removeRouter(form: FormData) {
+  await requireOwner();
+  const lodgeId = str(form, 'lodge_id');
+  const err = await cancelOrRemove(lodgeId);
+  (await cookies()).delete({ name: JOIN_COOKIE, path: `/admin/routers/${lodgeId}` });
+  back(lodgeId, err ?? 'Done. The server takes its part away in about a minute.', !err);
 }
