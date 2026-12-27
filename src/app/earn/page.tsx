@@ -6,10 +6,9 @@ import { ambassadorFor, clicksFor, LABOUR_RATE_BP, leadsFor, LEAD_DAYS, pct, SOL
 import { siteUrl } from '@/lib/paystack';
 import { label } from '@/lib/services';
 import { joinAmbassadors, saveBank } from './actions';
-import { redeemPoints } from '../my-plan/actions';
 import { testMode } from '@/lib/mode';
 import { ordersForCustomer } from '@/lib/orders';
-import { balance, history, rewards, POINTS_DAYS } from '@/lib/points';
+import { balance, history, rewards, vouchers, POINTS_DAYS, VOUCHER_MAX_DAYS, VOUCHER_USE_DAYS, type Voucher } from '@/lib/points';
 
 export const metadata: Metadata = {
   title: 'Earn · CessPoints and Cesspro Ambassadors',
@@ -162,7 +161,7 @@ async function Points({ customerId, message }: { customerId: string | null; mess
       <h2>How CessPoints work</h2>
       <div className="list-group">
         <div className="list-row"><span className="list-ico">🛒</span><span className="list-txt"><b>Buy any WiFi plan</b><small>1 point for every ₦10 you spend.</small></span></div>
-        <div className="list-row"><span className="list-ico">🎁</span><span className="list-txt"><b>Swap points for free WiFi</b><small>{cheapest ? `${cheapest.toLocaleString()} points gets you a free plan.` : 'Free plans appear here when Cesspro offers them.'}</small></span></div>
+        <div className="list-row"><span className="list-ico">🎁</span><span className="list-txt"><b>Add free days to your next plan</b><small>{cheapest ? `${cheapest.toLocaleString()} points = 1 free day, up to ${VOUCHER_MAX_DAYS} with one plan.` : 'Free days appear here when Cesspro offers them.'}</small></span></div>
         <div className="list-row"><span className="list-ico">⏳</span><span className="list-txt"><b>Use them within {POINTS_DAYS} days</b><small>Each lot of points lasts {POINTS_DAYS} days from the day you earn it.</small></span></div>
       </div>
     </>
@@ -180,7 +179,7 @@ async function Points({ customerId, message }: { customerId: string | null; mess
       </>
     );
   }
-  const [pts, ptsHistory, orders] = await Promise.all([balance(customerId, test), history(customerId, test), ordersForCustomer(customerId, test)]);
+  const [pts, ptsHistory, mine] = await Promise.all([balance(customerId, test), history(customerId, test), vouchers(customerId, test)]);
   const pct = cheapest ? Math.min(100, (pts.points / cheapest) * 100) : 0;
   return (
     <>
@@ -190,42 +189,27 @@ async function Points({ customerId, message }: { customerId: string | null; mess
         {cheapest !== null && (
           <>
             <div className="meter light" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
-            <p>{pts.points >= cheapest ? 'You have enough for a free plan. Pick one below.' : `${(cheapest - pts.points).toLocaleString()} more points to a free plan, about ${naira((cheapest - pts.points) * 1000)} of WiFi.`}</p>
+            <p>{pts.points >= cheapest ? `Enough for ${Math.min(VOUCHER_MAX_DAYS, Math.floor(pts.points / cheapest))} free day${Math.floor(pts.points / cheapest) > 1 ? 's' : ''} with your next plan.` : `${(cheapest - pts.points).toLocaleString()} more points to a free day, about ${naira((cheapest - pts.points) * 1000)} of WiFi.`}</p>
           </>
         )}
         {pts.next_expiry && <p className="earn-small">{pts.next_expiry_points.toLocaleString()} points run out on {when(pts.next_expiry)}.</p>}
       </section>
       {message && <div className="note warn">{message}</div>}
 
-      {offers.length > 0 && cheapest !== null && pts.points < cheapest && (
-        <>
-          <h2>Free plans</h2>
-          <div className="list-group">
-            {offers.map((o) => (
-              <div className="list-row" key={o.plan_id}>
-                <span className="list-ico">🎁</span>
-                <span className="list-txt"><b>{o.plan_name} ({o.duration_label})</b><small>{o.lodge_name}{o.available === 0 ? ' · sold out for now' : ''}</small></span>
-                <span className="pts-delta">{o.points_cost.toLocaleString()} pts</span>
-              </div>
-            ))}
-          </div>
-        </>
+      {offers.length > 0 && cheapest !== null && (
+        <div className="card">
+          <b>{pts.points >= cheapest ? 'Add free days when you buy your next plan' : 'Free days come with your next plan'}</b>
+          <p className="muted small" style={{ margin: '4px 0 0' }}>{cheapest.toLocaleString()} points = 1 free day, up to {VOUCHER_MAX_DAYS} with one plan. Unlimited, 1 device. Start within {VOUCHER_USE_DAYS} days.</p>
+          {pts.points >= cheapest && <p style={{ margin: '10px 0 0' }}><Link className="btn sm" href="/wifi">Buy a plan</Link></p>}
+        </div>
       )}
-      {offers.length > 0 && cheapest !== null && pts.points >= cheapest && (
+
+      {mine.length > 0 && (
         <>
-          <h2>Get a free plan</h2>
-          <form action={redeemPoints} className="card">
-            <label htmlFor="pts-plan" style={{ marginTop: 0 }}>Choose a plan and lodge</label>
-            <select id="pts-plan" name="plan_id" required defaultValue={(offers.find((o) => o.lodge_id === orders[0]?.lodge_id && o.available > 0 && o.points_cost <= pts.points) ?? offers.find((o) => o.available > 0 && o.points_cost <= pts.points))?.plan_id}>
-              {offers.map((o) => (
-                <option key={o.plan_id} value={o.plan_id} disabled={o.available === 0 || o.points_cost > pts.points}>
-                  {o.lodge_name}: {o.plan_name} ({o.duration_label}) for {o.points_cost.toLocaleString()} points{o.available === 0 ? ', sold out' : ''}
-                </option>
-              ))}
-            </select>
-            <p className="muted small">Pick the lodge where you will use it.</p>
-            <button style={{ width: '100%' }}>Use my points</button>
-          </form>
+          <h2>My free-day vouchers</h2>
+          <div className="list-group">
+            {mine.map((v) => <VoucherRow v={v} key={v.id} />)}
+          </div>
         </>
       )}
 
@@ -246,5 +230,33 @@ async function Points({ customerId, message }: { customerId: string | null; mess
       )}
       <p className="muted center small">Want to earn cash too? <Link href="/earn?tab=cash">Become a Cesspro Ambassador</Link></p>
     </>
+  );
+}
+
+const VOUCHER_WORDS: Record<Voucher['state'], string> = { unused: 'Not started', running: 'In use', finished: 'Finished', expired: 'Expired, not used' };
+
+/** One voucher: lodge, days, state, use-by date, and its codes in the order to use them. */
+function VoucherRow({ v }: { v: Voucher }) {
+  const live = v.state === 'unused' || v.state === 'running';
+  return (
+    <details className="list-row code-row" open={v.state === 'unused'}>
+      <summary>
+        <span className="list-txt"><b>{v.days.length} free day{v.days.length > 1 ? 's' : ''} · {v.lodge_name}</b>
+          <small>{VOUCHER_WORDS[v.state]}{v.state === 'unused' && v.use_by ? ` · start by ${when(v.use_by)}` : ''}</small></span>
+        <span className="code-row-code">{v.days[0]?.code}</span>
+      </summary>
+      <div className="code-row-body">
+        {v.days.map((d, i) => (
+          <p key={d.order_id} style={{ margin: '4px 0' }}>
+            {v.days.length > 1 && <span className="muted">Day {i + 1}: </span>}
+            <b style={{ fontFamily: 'var(--mono, monospace)', letterSpacing: '.08em' }}>{d.code}</b>
+            {d.disabled ? <span className="muted"> · switched off</span> : d.first_used_at ? <span className="muted"> · started {when(d.first_used_at)}</span> : null}
+          </p>
+        ))}
+        {live && v.days.length > 1 && <p className="muted small">Use the day 2 code when day 1 ends.</p>}
+        <p className="muted small">{v.points.toLocaleString()} CessPoints · got {when(v.created_at)}</p>
+        {live && <p><Link className="btn sm" href={`/pay/callback?reference=${encodeURIComponent(v.reference)}`}>Open codes</Link></p>}
+      </div>
+    </details>
   );
 }

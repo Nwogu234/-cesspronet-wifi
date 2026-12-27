@@ -75,7 +75,7 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
       <h2 className="group-title">More</h2>
       <div className="list-group">
         <Link href="/my-plan" className="list-row"><span className="list-ico">🎫</span><span className="list-txt"><b>My WiFi codes</b><small>Every code and receipt</small></span></Link>
-        <Link href="/earn" className="list-row"><span className="list-ico">★</span><span className="list-txt"><b>CessPoints</b><small>Your points and free plans</small></span></Link>
+        <Link href="/earn" className="list-row"><span className="list-ico">★</span><span className="list-txt"><b>CessPoints</b><small>Your points and free days</small></span></Link>
         <Link href="/earn?tab=cash" className="list-row"><span className="list-ico">💼</span><span className="list-txt"><b>Ambassador cash</b><small>Earn by introducing businesses</small></span></Link>
         <Link href="/how-it-works" className="list-row"><span className="list-ico">📖</span><span className="list-txt"><b>How it works</b><small>Buying, connecting, lost codes</small></span></Link>
         <Link href="/help" className="list-row"><span className="list-ico">🛟</span><span className="list-txt"><b>Help</b><small>Payment problems and refunds</small></span></Link>

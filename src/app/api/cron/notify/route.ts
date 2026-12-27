@@ -2,6 +2,7 @@
 import { q } from '@/lib/db';
 import { NextResponse } from 'next/server';
 import { runDueNotifications } from '@/lib/push';
+import { expireVouchers } from '@/lib/points';
 
 export const maxDuration = 60;
 
@@ -14,5 +15,7 @@ export async function GET(req: Request) {
   if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) return NextResponse.json({ error: 'unauthorised' }, { status: 401 });
   // The agent call log holds IP addresses: keep one year.
   await q(`delete from agent_calls where at < now() - interval '1 year'`).catch(() => {});
-  return NextResponse.json(await runDueNotifications());
+  // CessPoints vouchers not started by their use-by date are switched off on the router.
+  const vouchersExpired = await expireVouchers().catch((e) => { console.error(e); return -1; });
+  return NextResponse.json({ ...(await runDueNotifications()), vouchersExpired });
 }

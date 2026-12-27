@@ -42,7 +42,7 @@ export default async function UserPage({ params, searchParams }: { params: Promi
       `select created_at at, case source when 'order' then 'Earned from a plan' else 'Added by staff' end what, points, note, expires_at, remaining
          from point_lots where customer_id = $1 and is_test = $2
        union all
-       select created_at, case kind when 'reward' then 'Spent on a free plan' when 'refund' then 'Taken back (refund)' else 'Taken away by staff' end, -points, note, null, null
+       select created_at, case kind when 'reward' then 'Spent on free days' when 'refund' then 'Taken back (refund)' else 'Taken away by staff' end, -points, note, null, null
          from point_spends where customer_id = $1 and is_test = $2
        order by 1 desc limit 30`, [id, test]),
     q<Session>(

@@ -26,7 +26,8 @@ export default async function MyWifi() {
   const key = vapidPublicKey();
   const lodgeIds = [...new Set(orders.map((o) => o.lodge_id))];
   // The big ticket shows the plan in use right now, or else the newest one. Everything else is listed below, newest first.
-  const latest = orders.find((o) => usageOf(o).kind === 'active') ?? orders[0];
+  // CessPoints free-day vouchers are listed on the CessPoints page; the big ticket prefers a bought plan unless a voucher is in use.
+  const latest = orders.find((o) => usageOf(o).kind === 'active') ?? orders.find((o) => !o.use_by) ?? orders[0];
   const earlier = orders.filter((o) => o !== latest);
   return (
     <>
@@ -73,7 +74,7 @@ export default async function MyWifi() {
 
       <Link href="/earn" className="points-strip">
         <span className="points-strip-star" aria-hidden="true">★</span>
-        <span><b>{pts.points.toLocaleString()} CessPoints</b><small>Swap points for free WiFi</small></span>
+        <span><b>{pts.points.toLocaleString()} CessPoints</b><small>Free days with your next plan</small></span>
         <span className="chev" aria-hidden="true">›</span>
       </Link>
 
@@ -84,7 +85,7 @@ export default async function MyWifi() {
             {earlier.map((o) => (
               <details className="list-row code-row" key={o.id}>
                 <summary>
-                  <span className="list-txt"><b>{o.plan_name} · {o.lodge_name}</b><small>{[usageShort(usageOf(o)), when(o.paid_at ?? o.created_at)].filter(Boolean).join(' · ')}</small></span>
+                  <span className="list-txt"><b>{o.use_by ? 'Free day' : o.plan_name} · {o.lodge_name}</b><small>{[usageShort(usageOf(o)), when(o.paid_at ?? o.created_at)].filter(Boolean).join(' · ')}</small></span>
                   <span className="code-row-code">{o.status === 'fulfilled' && o.code ? o.code : o.status === 'refunded' ? 'Refunded' : 'Refund due'}</span>
                 </summary>
                 <div className="code-row-body">

@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { one, q, tx } from './db';
 import { LODGE_ON_PANEL } from './on-panel';
+import { flagCommands } from './router-flags';
 
 /** CessPoints rules, approved by Clemence on 24 Dec 2026. */
 // 1 point per N10 of plan price (the service fee earns nothing).
@@ -70,42 +71,156 @@ export const rewards = (isTest = false) => q<Reward>(
     where p.active and l.active and p.points_cost is not null
     order by l.name, p.points_cost`, [isTest]);
 
-export type RedeemResult = { ok: true; reference: string; orderId: string } | { ok: false; reason: 'no_plan' | 'not_enough' | 'sold_out' | 'no_router' };
+/** CessPoints voucher rules (CLEMENCE, 27 Dec 2026). Change here only. */
+export const VOUCHER_MAX_DAYS = 3;   // most days in one voucher
+export const VOUCHER_USE_DAYS = 30;  // a voucher must be started within this many days, or it stops working
 
 /**
- * Swap points for a plan. In one transaction: make an order paid with points, hold a code, fulfil it with the
- * same function a paid order uses, take the points. Any failure undoes all of it, so points are never lost
- * without a code and a code never leaves without the points.
+ * Free days a buyer can add to the plan they are buying at this lodge: the lodge's points plan (the Day plan),
+ * limited by points held, codes left and the cap. Null means: do not offer it.
  */
-export async function redeem(customerId: string, planId: string, isTest = false): Promise<RedeemResult> {
-  const plan = await one<{ id: string; lodge_id: string; points_cost: number; on_panel: boolean }>(
-    `select p.id, p.lodge_id, p.points_cost, ${LODGE_ON_PANEL} on_panel from plans p join lodges l on l.id = p.lodge_id
-      where p.id = $1 and p.active and l.active and p.points_cost is not null`, [planId]);
-  if (!plan) return { ok: false, reason: 'no_plan' };
-  if (!plan.on_panel) return { ok: false, reason: 'no_router' };
-  const reference = `CP-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+export async function voucherOffer(customerId: string, lodgeId: string, isTest = false): Promise<(Reward & { max_days: number }) | null> {
+  const r = (await rewards(isTest)).find((x) => x.lodge_id === lodgeId);
+  if (!r) return null;
+  const max = Math.min(VOUCHER_MAX_DAYS, r.available, Math.floor((await balance(customerId, isTest)).points / r.points_cost));
+  return max > 0 ? { ...r, max_days: max } : null;
+}
+
+/**
+ * At checkout: make the voucher's day orders (amount 0, paid with points, pending) linked to the paid order, and hold
+ * a Day code for each for as long as the paid order's code is held. No points move yet. Returns the days added.
+ */
+export async function attachVoucher(paidOrderId: string, days: number, holdMinutes: number): Promise<number> {
+  const paid = await one<{ customer_id: string; lodge_id: string; is_test: boolean }>('select customer_id, lodge_id, is_test from orders where id = $1', [paidOrderId]);
+  if (!paid) return 0;
+  const offer = await voucherOffer(paid.customer_id, paid.lodge_id, paid.is_test);
+  const n = Math.min(Math.floor(days), offer?.max_days ?? 0);
+  if (!offer || n < 1) return 0;
+  return tx(async (c) => {
+    let head: string | null = null;
+    for (let d = 1; d <= n; d++) {
+      const reference = `CP-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+      const o: { id: string } = (await c.query<{ id: string }>(
+        `insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo, fee_kobo, points_spent, is_test, note, voucher_of, voucher_day, free_with)
+         values ($1,$2,$3,$4,0,0,$5,$6,$7,$8,$9,$10) returning id`,
+        [reference, paid.customer_id, paid.lodge_id, offer.plan_id, offer.points_cost, paid.is_test, `CessPoints voucher, day ${d} of ${n}`, head, d, paidOrderId])).rows[0];
+      const held = (await c.query<{ hold_code: string | null }>('select hold_code($1, $2)', [o.id, holdMinutes])).rows[0];
+      if (!held?.hold_code) throw new Error('sold_out');
+      head ??= o.id;
+    }
+    return n;
+  }).catch((e) => { if ((e as Error).message === 'sold_out') return 0; throw e; });
+}
+
+/**
+ * After the paid order is fulfilled: take the points and hand out the voucher's codes, all in one transaction, with a
+ * start-by date 30 days on. Safe to run any number of times and from two requests at once. If the points are no longer
+ * there (spent or run out) or the codes are gone, the voucher is dropped and nothing is taken.
+ * Returns the voucher's day orders handed out by this call.
+ */
+export async function settleVoucher(paidOrderId: string): Promise<{ orderId: string; codeId: string }[]> {
   try {
     return await tx(async (c) => {
-      // One redemption at a time per customer: two taps at once cannot spend the same points twice.
-      await c.query('select id from customers where id = $1 for update', [customerId]);
-      const o = (await c.query<{ id: string }>(
-        `insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo, fee_kobo, points_spent, is_test, note)
-         values ($1,$2,$3,$4,0,0,$5,$6,'paid with CessPoints') returning id`,
-        [reference, customerId, plan.lodge_id, plan.id, plan.points_cost, isTest])).rows[0];
-      await takePoints(c, customerId, isTest, plan.points_cost);
-      const held = (await c.query<{ hold_code: string | null }>('select hold_code($1, 5)', [o.id])).rows[0];
-      if (!held?.hold_code) throw new Error('sold_out');
-      const f = (await c.query<{ status: string }>('select status from fulfil_order($1, 0, $2)', [reference, JSON.stringify({ points: plan.points_cost })])).rows[0];
-      if (f?.status !== 'fulfilled') throw new Error('sold_out');
-      await c.query(`insert into point_spends (customer_id, is_test, kind, points, order_id) values ($1,$2,'reward',$3,$4)`,
-        [customerId, isTest, plan.points_cost, o.id]);
-      return { ok: true as const, reference, orderId: o.id };
+      const paid = (await c.query<{ status: string; customer_id: string }>('select status, customer_id from orders where id = $1', [paidOrderId])).rows[0];
+      if (paid?.status !== 'fulfilled') return [];
+      await c.query('select id from customers where id = $1 for update', [paid.customer_id]);
+      const days = (await c.query<{ id: string; reference: string; customer_id: string; is_test: boolean; points_spent: number }>(
+        `select id, reference, customer_id, is_test, points_spent from orders
+          where free_with = $1 and status in ('pending','abandoned') order by voucher_day for update`, [paidOrderId])).rows;
+      if (!days.length) return [];
+      await takePoints(c, paid.customer_id, days[0].is_test, days.reduce((t, d) => t + d.points_spent, 0));
+      const out: { orderId: string; codeId: string }[] = [];
+      for (const d of days) {
+        await c.query(`update orders set status = 'pending', use_by = now() + make_interval(days => $2) where id = $1`, [d.id, VOUCHER_USE_DAYS]);
+        const r = (await c.query<{ status: string; code_id: string | null }>(
+          'select status, code_id from fulfil_order($1, 0, $2)', [d.reference, JSON.stringify({ points: d.points_spent, with_order: paidOrderId })])).rows[0];
+        if (r?.status !== 'fulfilled' || !r.code_id) throw new Error('sold_out');
+        await c.query(`insert into point_spends (customer_id, is_test, kind, points, order_id) values ($1,$2,'reward',$3,$4)`,
+          [d.customer_id, d.is_test, d.points_spent, d.id]);
+        out.push({ orderId: d.id, codeId: r.code_id });
+      }
+      return out;
     });
   } catch (e) {
     const m = (e as Error).message;
-    if (m === 'not_enough' || m === 'sold_out') return { ok: false, reason: m };
-    throw e;
+    if (m !== 'not_enough' && m !== 'sold_out') throw e;
+    // Nothing was taken (the transaction rolled back). Drop the voucher and free its codes.
+    const left = await q<{ id: string }>(`select id from orders where free_with = $1 and status in ('pending','abandoned')`, [paidOrderId]);
+    for (const l of left) {
+      await q('select release_hold($1)', [l.id]);
+      await q(`update orders set status = 'abandoned', note = note || $2 where id = $1`, [l.id, m === 'not_enough' ? ' | not enough points when paid' : ' | no code left when paid']);
+    }
+    return [];
   }
+}
+
+/** The voucher made with a paid order, if any: its first day's order id. */
+export const voucherWith = async (paidOrderId: string) =>
+  (await one<{ id: string }>(`select id from orders where free_with = $1 and voucher_day = 1 and status = 'fulfilled'`, [paidOrderId]))?.id ?? null;
+
+export type VoucherDay = { order_id: string; reference: string; code: string | null; code_password: string | null; first_used_at: Date | null; ends_at: Date | null; disabled: boolean };
+export type Voucher = { id: string; reference: string; lodge_name: string; lodge_slug: string; plan_name: string; created_at: Date; use_by: Date | null;
+  points: number; days: VoucherDay[]; state: 'unused' | 'running' | 'finished' | 'expired' };
+
+/** A customer's CessPoints vouchers, newest first, each with its day codes in the order to use them. */
+export async function vouchers(customerId: string, isTest = false, onlyId?: string): Promise<Voucher[]> {
+  const rows = await q<VoucherDay & { head: string; lodge_name: string; lodge_slug: string; plan_name: string; created_at: Date; use_by: Date | null; points_spent: number; voucher_of: string | null }>(
+    `select coalesce(o.voucher_of, o.id) head, o.id order_id, o.reference, o.voucher_of, o.created_at, o.use_by, o.points_spent,
+            l.name lodge_name, l.slug lodge_slug, p.name plan_name, c.code, c.password code_password, c.first_used_at, c.ends_at,
+            coalesce(c.state = 'revoked', false) disabled
+       from orders o join lodges l on l.id = o.lodge_id join plans p on p.id = o.plan_id left join codes c on c.id = o.code_id
+      where o.customer_id = $1 and o.is_test = $2 and o.status = 'fulfilled' and o.use_by is not null
+        and ($3::uuid is null or coalesce(o.voucher_of, o.id) = $3)
+      order by coalesce(o.voucher_of, o.id), o.voucher_day, o.id`, [customerId, isTest, onlyId ?? null]);
+  const by = new Map<string, Voucher>();
+  for (const r of rows) {
+    let v = by.get(r.head);
+    if (!v) {
+      v = { id: r.head, reference: r.reference, lodge_name: r.lodge_name, lodge_slug: r.lodge_slug, plan_name: r.plan_name, created_at: r.created_at,
+        use_by: r.use_by, points: 0, days: [], state: 'unused' };
+      by.set(r.head, v);
+    }
+    v.points += r.points_spent;
+    v.days.push({ order_id: r.order_id, reference: r.reference, code: r.code, code_password: r.code_password, first_used_at: r.first_used_at, ends_at: r.ends_at, disabled: r.disabled });
+  }
+  const now = Date.now();
+  for (const v of by.values()) {
+    const started = v.days.some((d) => d.first_used_at);
+    const last = v.days[v.days.length - 1];
+    if (!started) v.state = v.use_by && new Date(v.use_by).getTime() < now ? 'expired' : 'unused';
+    else v.state = last.ends_at && new Date(last.ends_at).getTime() < now ? 'finished' : 'running';
+  }
+  return [...by.values()].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+}
+
+/**
+ * Vouchers never started by their use-by date stop working: each unused day code is switched off on its lodge's
+ * router (queued; the router runs it at its next check-in, even through a short outage) and marked cancelled here.
+ * A code the router shows as used is left alone. Returns how many codes were switched off.
+ */
+export async function expireVouchers(): Promise<number> {
+  const due = await q<{ code_id: string; code: string; router_id: string; hash: string }>(
+    `select c.id code_id, c.code, r.id router_id, r.agent_token_hash hash
+       from orders o join codes c on c.id = o.code_id
+       join routers r on r.lodge_id = o.lodge_id and r.agent_token_hash is not null
+      where o.status = 'fulfilled' and o.use_by < now() and c.state in ('sold', 'delivered') and c.first_used_at is null
+        and not exists (select 1 from router_users u where u.router_id = r.id and u.name = c.code and (u.activated_at is not null or u.bytes_in + u.bytes_out > 0))
+        -- a voucher counts as started once any of its days is used
+        and not exists (select 1 from orders o2 join codes c2 on c2.id = o2.code_id
+                         where coalesce(o2.voucher_of, o2.id) = coalesce(o.voucher_of, o.id) and c2.first_used_at is not null)
+      limit 200`);
+  let n = 0;
+  for (const d of due) {
+    const done = await tx(async (c) => {
+      const u = await c.query(`update codes set state = 'revoked' where id = $1 and state in ('sold', 'delivered') and first_used_at is null returning id`, [d.code_id]);
+      if (!u.rowCount) return false;
+      await c.query(`insert into router_commands (router_id, kind, payload, requested_by) values ($1, 'disable_user', $2::jsonb, null)`,
+        [d.router_id, JSON.stringify({ name: d.code, reason: 'CessPoints voucher not used by its date' })]);
+      return true;
+    });
+    if (done) { n++; await flagCommands(d.hash).catch(() => {}); }
+  }
+  return n;
 }
 
 /** Staff correction: add points (a lot lasting 90 days) or take them away. Positive adds, negative takes. */

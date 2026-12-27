@@ -61,8 +61,8 @@ export default async function RouterPage({ params, searchParams }: { params: Pro
         order by connected desc, u.activated_at desc nulls last, u.name limit 100`, [r.id, r.clock_skew_seconds, search]),
     q<Session>(`select user_name, mac, address, uptime_seconds::text, (coalesce(bytes_in,0) + coalesce(bytes_out,0))::text bytes
                   from router_sessions where router_id = $1 order by user_name`, [r.id]),
-    q<Cmd>(`select c.id, c.kind::text, c.payload, c.status::text, c.requested_at, c.done_at, c.result, a.full_name by
-              from router_commands c join admins a on a.id = c.requested_by where c.router_id = $1 order by c.requested_at desc limit 50`, [r.id]),
+    q<Cmd>(`select c.id, c.kind::text, c.payload, c.status::text, c.requested_at, c.done_at, c.result, coalesce(a.full_name, 'CessPoints (automatic)') by
+              from router_commands c left join admins a on a.id = c.requested_by where c.router_id = $1 order by c.requested_at desc limit 50`, [r.id]),
     q<{ id: string; name: string }>('select id, name from plans where lodge_id = $1 and active order by sort_order, name', [lodgeId]),
   ]) : [[], [], [], await q<{ id: string; name: string }>('select id, name from plans where lodge_id = $1 and active order by sort_order, name', [lodgeId])];
   const reporting = !!r?.has_token;

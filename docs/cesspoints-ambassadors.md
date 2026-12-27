@@ -7,7 +7,11 @@ Approved by Clemence on 24 Dec 2026, build started 27 Dec 2026.
 - Every paid plan earns 1 point per ₦10 of the plan price. The service fee earns nothing. Plans taken with points earn nothing.
 - Each order makes one lot of points (`point_lots`) that lasts 90 days. Spending takes from the lot that runs out first. An expired lot simply stops counting; no clean-up job.
 - A plan can be taken for points when `plans.points_cost` is set (Admin > Codes > Plans, "Free for CessPoints"). Migration 0018 sets 1,000 points on every plan with router profile `NEW-DAY-20M` (the day plan).
-- Redeeming (`redeem()` in `src/lib/points.ts`) runs in one transaction: lock the customer, make an order with `amount_kobo = 0` and `points_spent`, take the points, `hold_code`, `fulfil_order`. Any failure (not enough points, sold out) rolls all of it back. Two taps at once spend once.
+- Free days only come with a plan being bought (CLEMENCE, 27 Dec 2026). At checkout (`/pay/confirm`) a signed-in buyer with enough points sees "Add free days": 1 to `VOUCHER_MAX_DAYS` (3), limited by points and Day codes left at that lodge (`voucherOffer`).
+- `beginCheckout` → `attachVoucher` makes one pending order per day (`amount_kobo = 0`, `points_spent`, `voucher_day`, `voucher_of` = day 1, `free_with` = the paid order) and holds a Day code for each. No points move. A cancelled or failed payment releases the holds.
+- `settle` → `settleVoucher` after the paid order is fulfilled, in one transaction: lock the customer, take all the points, `fulfil_order` each day, set `use_by` = now + `VOUCHER_USE_DAYS` (30). Not enough points (spent elsewhere) or no code: the voucher is dropped and nothing is taken. Plan points are awarded after the voucher, so a plan never pays for its own free days.
+- A voucher = 1 to 3 Day codes, used one after the other, before or after the plan. Listed on `/earn` (CessPoints) with state and start-by date, and on the receipt.
+- `expireVouchers` (run by `/api/cron/notify`): a voucher never started by `use_by` has each unused code marked `revoked` and a `disable_user` router command queued with `requested_by` null (shown as "CessPoints (automatic)"). A code the router shows as used is left alone.
 - Migration 0018 gives points for real plans bought in the last 90 days, each lot ending 90 days after its purchase.
 - Lord admins can add or take away points, with a reason, on Admin > Sales > Customers.
 - Not built (not agreed): weekly and monthly bonus points, raffle, movies, vendor rewards.

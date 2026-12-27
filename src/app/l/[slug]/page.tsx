@@ -65,7 +65,7 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
               <span className="quick-big">{pts.points.toLocaleString()}</span>
               {Number.isFinite(goal) ? <>
                 <span className="meter" aria-hidden="true"><i style={{ width: `${Math.min(100, (pts.points / goal) * 100)}%` }} /></span>
-                <span className="quick-s">{pts.points >= goal ? 'Enough for a free plan' : `${(goal - pts.points).toLocaleString()} to a free plan`}</span>
+                <span className="quick-s">{pts.points >= goal ? 'Free day ready' : `${(goal - pts.points).toLocaleString()} to a free day`}</span>
               </> : <span className="quick-s">1 point for every ₦10</span>}
             </Link>
           )}

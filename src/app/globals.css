@@ -572,3 +572,7 @@ details.list-row > .code-row-body { padding:0 16px 14px; }
 .checkout .sum td { text-align:right; padding:6px 0; }
 .checkout .sum-total th, .checkout .sum-total td { font-weight:700; color:inherit; font-size:1.1rem; border-top:1px solid var(--line, #e5e7eb); padding-top:10px; }
 .checkout button.wide { width:100%; padding:14px; font-size:1.05rem; }
+.checkout .free-day { margin: 14px 0 6px; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--soft, #f2f5ff); }
+.checkout .free-day legend { font-weight: 600; padding: 0; margin-bottom: 6px; float: left; width: 100%; }
+.checkout .free-day-opts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 6px; clear: both; }
+.checkout .free-day small { color: var(--muted, #666); }
