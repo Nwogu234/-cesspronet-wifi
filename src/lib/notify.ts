@@ -35,12 +35,22 @@ async function whatsappTemplate(to: string, params: string[]): Promise<Result> {
   }
 }
 
+const RESEND = 'https://api.resend.com/emails';
+/** RESEND_API_URL is for local tests only (a stand-in mail server): honoured only for localhost, so codes and the key never go elsewhere. */
+function resendUrl(): string {
+  const v = process.env.RESEND_API_URL;
+  if (!v) return RESEND;
+  try {
+    const u = new URL(v);
+    return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1') ? u.toString() : RESEND;
+  } catch { return RESEND; }
+}
+
 async function email(to: string | string[], subject: string, text: string): Promise<Result> {
   const k = process.env.RESEND_API_KEY;
   if (!k || !process.env.EMAIL_FROM) return { ok: false, error: 'email not configured' };
   try {
-    // RESEND_API_URL is for local tests only (a stand-in mail server); never set it on Vercel.
-    const res = await fetch(process.env.RESEND_API_URL || 'https://api.resend.com/emails', {
+    const res = await fetch(resendUrl(), {
       method: 'POST',
       headers: { Authorization: `Bearer ${k}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from: process.env.EMAIL_FROM, to, subject, text, ...(contactDetails().email ? { reply_to: contactDetails().email } : {}) }),
