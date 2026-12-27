@@ -195,8 +195,8 @@ export async function vouchers(customerId: string, isTest = false, onlyId?: stri
 
 /**
  * Vouchers never started by their use-by date stop working: each unused day code is switched off on its lodge's
- * router (queued; the router runs it at its next check-in, even through a short outage) and marked cancelled here.
- * A code the router shows as used is left alone. Returns how many codes were switched off.
+ * router (queued; the router runs it at its next check-in) and marked cancelled here. Only lodges whose router reported
+ * in the last hour are checked, and a code the router shows as used or online now is left alone. Returns how many codes were switched off.
  */
 export async function expireVouchers(): Promise<number> {
   const due = await q<{ code_id: string; code: string; router_id: string; hash: string }>(
@@ -204,6 +204,11 @@ export async function expireVouchers(): Promise<number> {
        from orders o join codes c on c.id = o.code_id
        join routers r on r.lodge_id = o.lodge_id and r.agent_token_hash is not null
       where o.status = 'fulfilled' and o.use_by < now() and c.state in ('sold', 'delivered') and c.first_used_at is null
+        -- only on what the router said in the last hour: a quiet router may not have reported a guest who just started
+        and r.last_seen_at > now() - interval '60 minutes'
+        -- a voucher with any of its codes online now counts as started
+        and not exists (select 1 from orders o4 join codes c4 on c4.id = o4.code_id join router_sessions rs on rs.router_id = r.id and rs.user_name = c4.code
+                         where coalesce(o4.voucher_of, o4.id) = coalesce(o.voucher_of, o.id))
         and not exists (select 1 from router_users u where u.router_id = r.id and u.name = c.code and (u.activated_at is not null or u.bytes_in + u.bytes_out > 0))
         -- a voucher counts as started once any of its days is used
         and not exists (select 1 from orders o2 join codes c2 on c2.id = o2.code_id

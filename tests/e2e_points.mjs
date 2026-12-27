@@ -134,7 +134,18 @@ ok((await text(c)).includes('2 free days · Lospino D'), '2-day voucher listed')
 await shot(c, 'vouchers-list');
 // 4. a voucher not started by its date is switched off on the router
 await db.query(`update orders set use_by = now() - interval '1 minute' where free_with = (select free_with from orders where voucher_day = 2 order by created_at desc limit 1)`);
-const cron = await (await fetch(`${B}/api/cron/notify`, { headers: { authorization: 'Bearer e2e-cron-secret' } })).json();
+const runCron = async () => (await (await fetch(`${B}/api/cron/notify`, { headers: { authorization: 'Bearer e2e-cron-secret' } })).json()).vouchersExpired;
+const dRouter = (await db.query(`select r.id from routers r join lodges l on l.id = r.lodge_id where l.slug = 'lospino-d'`)).rows[0].id;
+const day1 = (await db.query(`select c.code from orders o join codes c on c.id = o.code_id where o.voucher_day = 1 and o.free_with is not null order by o.created_at desc limit 1`)).rows[0].code;
+// a router that has not reported for over an hour: nothing is switched off
+await db.query(`update routers set last_seen_at = now() - interval '2 hours' where id = $1`, [dRouter]);
+ok((await runCron()) === 0, 'stale router: no code switched off');
+// a code online right now on the router: left alone
+await db.query(`update routers set last_seen_at = now() where id = $1`, [dRouter]);
+await db.query(`insert into router_sessions (router_id, user_name) values ($1, $2)`, [dRouter, day1]);
+ok((await runCron()) === 0, 'a voucher with a code online now is left alone (both days)');
+await db.query(`delete from router_sessions where router_id = $1 and user_name = $2`, [dRouter, day1]);
+const cron = { vouchersExpired: await runCron() };
 ok(cron.vouchersExpired === 2, 'cron switched off the 2 unused codes: ' + cron.vouchersExpired);
 const cmds = await db.query(`select payload->>'name' name from router_commands where kind = 'disable_user' and requested_by is null`);
 const revoked = await db.query(`select count(*)::int n from codes where state = 'revoked' and code like 'DAYD%'`);
