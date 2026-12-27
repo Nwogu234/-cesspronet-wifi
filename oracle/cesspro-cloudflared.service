@@ -1,0 +1,44 @@
+# Lets CLEMENCE and Paschal open a lodge router's WebFig from the panel (docs/router-access-design.md).
+# cloudflared dials OUT to Cloudflare; no port is opened on this server. Cloudflare Access (email code, two
+# allowed emails) is checked before anything reaches the tunnel. It forwards only the hostnames listed in
+# /etc/cesspro/cloudflared/config.yml, each to one router's 10.77.0.x:8443 with that router's pinned cert.
+[Unit]
+Description=Cesspro router access (Cloudflare Tunnel)
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target
+ConditionPathExists=/etc/cesspro/cloudflared/config.yml
+ConditionPathExists=/etc/cesspro/cloudflared/tunnel.json
+
+[Service]
+DynamicUser=yes
+# The tunnel secret stays root-only (0600); systemd hands this one service a private copy (%d).
+LoadCredential=tunnel.json:/etc/cesspro/cloudflared/tunnel.json
+ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel --config /etc/cesspro/cloudflared/config.yml --credentials-file %d/tunnel.json run
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

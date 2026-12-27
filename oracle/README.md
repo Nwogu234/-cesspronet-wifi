@@ -129,6 +129,39 @@ systemctl is-active cesspro-keepbusy cesspro-worker
 
 Undo: `sudo systemctl disable --now cesspro-keepbusy && sudo rm /etc/systemd/system/cesspro-keepbusy.service`.
 
+## Open a router from the panel (Cloudflare Tunnel)
+
+Design and security conditions: docs/router-access-design.md. Do these in order. Check each file's sha256 against
+the reviewed commit first. Before step 1: Cloudflare account 2FA on, and cesspronet.com active on Cloudflare.
+
+1. Install cloudflared from Cloudflare's signed apt repository (pkg.cloudflare.com, per Cloudflare's own
+   instructions for this Ubuntu release). Check: `cloudflared --version`.
+2. Create the tunnel. `cloudflared tunnel login` prints a link: CLEMENCE opens it and picks cesspronet.com. Then:
+   ```bash
+   cloudflared tunnel create cesspro-routers          # prints the tunnel id (a uuid)
+   sudo install -d -m 755 /etc/cesspro/cloudflared
+   sudo install -m 600 -o root ~/.cloudflared/<tunnel id>.json /etc/cesspro/cloudflared/tunnel.json
+   ```
+3. Write the config and the pinned certs, then check it:
+   ```bash
+   sudo python3 -I oracle/make-cloudflared-config.py <tunnel id>
+   cloudflared tunnel --config /etc/cesspro/cloudflared/config.yml ingress validate
+   ```
+4. Point each printed hostname at the tunnel: `cloudflared tunnel route dns cesspro-routers router-<slug>.cesspronet.com`.
+5. Access BEFORE the service starts. In Cloudflare Zero Trust, make one self-hosted Access application per
+   hostname: deny by default, allow exactly CLEMENCE's and Paschal's emails, session 8 hours or less.
+6. Start it:
+   ```bash
+   sudo install -m 644 oracle/cesspro-cloudflared.service /etc/systemd/system/cesspro-cloudflared.service
+   sudo systemctl daemon-reload && sudo systemctl enable --now cesspro-cloudflared
+   systemctl is-active cesspro-cloudflared cesspro-worker
+   ```
+7. Remove the account-wide login file: `rm ~/.cloudflared/cert.pem ~/.cloudflared/<tunnel id>.json`. It is only
+   needed to create tunnels or DNS routes. Log in again if that's ever needed.
+8. Test from a phone that is not on a lodge WiFi. Without the Access login, nothing loads. After it, WebFig loads.
+
+Undo: `sudo systemctl disable --now cesspro-cloudflared`, then delete the tunnel and its DNS records in Cloudflare.
+
 ## If the VM is ever lost
 
 The routers' check-in (routeros/cesspro-agent.rsc) talks to the site directly, so the panel keeps working without
