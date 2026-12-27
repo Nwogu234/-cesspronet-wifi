@@ -170,7 +170,15 @@ async function saveReportTx(routerId: string, r: Report): Promise<{ sessions: nu
         where u.router_id = $1 and c.lodge_id = r.lodge_id and c.code = u.name and c.order_id is not null`,
       [routerId]);
     // Codes on the router that did not come through a sale.
-    flags = await checkRouterCodes(q, routerId);
+    // A failed check must never cost the report (the router would look offline), so it runs in a savepoint.
+    await q('savepoint code_check');
+    try {
+      flags = await checkRouterCodes(q, routerId);
+      await q('release savepoint code_check');
+    } catch (e) {
+      await q('rollback to savepoint code_check');
+      console.error('code check failed', e);
+    }
   }
 
   const rx = int(r.traffic?.rx), tx = int(r.traffic?.tx);

@@ -33,9 +33,9 @@ export async function checkRouterCodes(q: Q, routerId: string): Promise<NewFlag[
 
   // Codes the site itself asked this router to make (they join stock when the router confirms, which can come
   // after the report that first shows them).
-  const made = `select jsonb_array_elements_text(payload->'names') from router_commands
-                 where router_id = $1 and kind = 'create_users' and status in ('queued', 'sent', 'done')
-                   and requested_at > now() - interval '3 days'`;
+  const made = `select 1 from router_commands rc, jsonb_array_elements_text(case when jsonb_typeof(rc.payload->'names') = 'array' then rc.payload->'names' else '[]'::jsonb end) m(name)
+                 where rc.router_id = $1 and rc.kind = 'create_users' and rc.status in ('queued', 'sent', 'done')
+                   and rc.requested_at > now() - interval '3 days' and m.name = u.name`;
 
   const fresh = await q(
     `with fresh as (
@@ -49,7 +49,7 @@ export async function checkRouterCodes(q: Q, routerId: string): Promise<NewFlag[
        from fresh f join router_users u on u.router_id = $1 and u.name = f.name
        join routers r on r.id = $1
       where not exists (select 1 from codes c where c.lodge_id = r.lodge_id and c.code = u.name)
-        and u.name not in (${made})
+        and not exists (${made})
      on conflict do nothing
      returning name, kind, profile, site_plan, in_use`, [routerId]);
 
