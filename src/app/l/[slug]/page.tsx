@@ -2,12 +2,11 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { one, q } from '@/lib/db';
 import { currentCustomer } from '@/lib/auth';
-import { hotspotLoginUrl, naira, serviceFeeKobo } from '@/lib/format';
+import { hotspotLoginUrl, naira } from '@/lib/format';
 import { testMode } from '@/lib/mode';
 import { LODGE_ON_PANEL } from '@/lib/on-panel';
 import { ordersForCustomer } from '@/lib/orders';
 import { balance, rewards } from '@/lib/points';
-import { buy } from '../../actions';
 import { Notices } from '../../notices';
 import { InstallPrompt } from '../../pwa';
 
@@ -40,7 +39,6 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
   const here = offers.filter((o) => o.lodge_id === lodge.id);
   const goal = Math.min(...(here.length ? here : offers).map((o) => o.points_cost), Infinity);
   const latest = orders.find((o) => o.lodge_id === lodge.id && o.status === 'fulfilled' && o.code && o.code_state !== 'revoked');
-  const fee = serviceFeeKobo();
   const first = customer?.full_name.split(/\s+/)[0];
   return (
     <>
@@ -78,21 +76,15 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
       <Notices lodgeIds={[lodge.id]} />
       {e && MESSAGES[e] && <div className="note bad">{MESSAGES[e]}</div>}
 
-      <div className="section-head">
-        <h2 id="plans">Choose a plan</h2>
-        {fee > 0 && <span className="muted">+ {naira(fee)} fee at checkout</span>}
-      </div>
-      <p className="pay-tip">Bank page not loading? Choose <b>Pay with Transfer</b> or <b>USSD</b>.</p>
       {plans.length === 0 && <div className="note warn">No plans are on sale here yet.</div>}
       {plans.length > 0 && !lodge.on_panel && <div className="note warn">This lodge is not connected yet. Codes go on sale soon.</div>}
-      <div className="plan-list">
+      <div className="plan-list" id="plans">
         {plans.map((p) => {
-          // Sold out until the lodge's router is on the panel (checkout refuses too).
+          // Sold out until the lodge's router is on the panel (checkout refuses too). Buy opens checkout, which shows the fee.
           const inStock = lodge.on_panel && Number(p.available) > 0;
           return (
-            <form action={buy} className={`plan-row${inStock ? '' : ' off'}`} key={p.id}>
+            <form action="/pay/confirm" method="get" className={`plan-row${inStock ? '' : ' off'}`} key={p.id}>
               <input type="hidden" name="plan" value={p.id} />
-              <input type="hidden" name="slug" value={slug} />
               <div className="plan-row-main">
                 <div className="plan-row-name">{p.name}</div>
                 <div className="plan-row-specs">

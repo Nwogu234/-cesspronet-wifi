@@ -38,6 +38,7 @@ await s.check('input[name=consent]'); await s.getByRole('button', { name: 'Creat
 await s.waitForURL((u) => u.pathname === '/l/okc-lodge');
 ok(await s.locator('.test-strip').count() === 1, 'shop shows the test strip to staff in test mode');
 await card(s, '2days 6gb').getByRole('button', { name: 'Buy' }).click();
+await s.getByRole('button', { name: /^Pay ₦/ }).click();
 await s.waitForURL(/\/pay\/fake/);
 const ref = new URL(s.url()).searchParams.get('reference');
 ok(sql(`select is_test from orders where reference='${ref}'`) === 't', 'order is labelled test');

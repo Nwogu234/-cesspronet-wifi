@@ -33,6 +33,7 @@ async function adminLogin(email, pw) {
 async function buy(p, plan) {
   await p.goto(`${B}/l/lospino-d`);
   await p.locator('.plan-row', { hasText: plan }).getByRole('button', { name: 'Buy' }).click();
+  await p.getByRole('button', { name: /^Pay ₦/ }).click();
   await p.waitForURL(/\/pay\/fake/);
   await p.getByRole('button', { name: 'Pay (pretend)' }).click();
   await p.waitForURL(/\/pay\/callback/);
@@ -53,16 +54,20 @@ ok((await big(c)) === '500' && (await text(c)).includes('500 more points to a fr
 await shot(c, 'points-500');
 
 // Lord admin adds points; a plain admin cannot see the form
+// Points live on the user's page, Points tab (admin Users section, PR 52).
+async function openPoints(a) {
+  await a.goto(`${B}/admin/users?s=ada`);
+  const href = await a.locator('a[href^="/admin/users/"]').first().getAttribute('href');
+  await a.goto(`${B}${href}?tab=points`);
+}
 const helper = await adminLogin('helper@test.local', 'local-test-pass-2');
-await helper.goto(`${B}/admin/customers?s=ada`);
+await openPoints(helper);
 ok((await text(helper)).includes('500 CessPoints') && !(await text(helper)).includes('Add or take away points'), 'admin sees points, no adjust form');
 const lord = await adminLogin('lord@test.local', 'local-test-pass-1');
-await lord.goto(`${B}/admin/customers?s=ada`);
-await lord.getByText('Add or take away points').click();
+await openPoints(lord);
 await lord.fill('input[name=points]', '1200'); await lord.fill('input[name=note]', 'Welcome gift');
-await lord.getByRole('button', { name: 'Save' }).click(); await lord.waitForURL(/pts=/);
+await lord.getByRole('button', { name: 'Save points' }).click(); await lord.waitForURL(/pts=/);
 ok((await text(lord)).includes('1,700 CessPoints'), 'Lord admin added 1,200 points');
-await lord.fill('input[name=s]', 'ada');
 
 // redeem: two taps at once must not spend twice (1,700 points = one free day only)
 await c.goto(`${B}/earn`);

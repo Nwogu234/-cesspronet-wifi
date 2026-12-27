@@ -564,3 +564,11 @@ details.list-row > .code-row-body { padding:0 16px 14px; }
 .user-plans { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; }
 .user-plans .card { margin:0; }
 .user-plans .usage { margin:0; }
+
+/* Checkout step: plan, payment fee and total before Paystack */
+.checkout { padding:16px; }
+.checkout .sum { width:100%; margin:14px 0; border-collapse:collapse; }
+.checkout .sum th { text-align:left; font-weight:400; color:var(--muted); padding:6px 0; }
+.checkout .sum td { text-align:right; padding:6px 0; }
+.checkout .sum-total th, .checkout .sum-total td { font-weight:700; color:inherit; font-size:1.1rem; border-top:1px solid var(--line, #e5e7eb); padding-top:10px; }
+.checkout button.wide { width:100%; padding:14px; font-size:1.05rem; }
