@@ -35,9 +35,14 @@ async function save(sub: PushSubscription, wantsPromos: boolean, lodge?: string)
   if (!res.ok) throw new Error('save failed');
 }
 
-/** "Get alerts on this phone": plan ending reminders, maintenance notices and (if ticked) offers. */
-export function PushOptIn({ publicKey, lodge, compact }: { publicKey: string; lodge?: string; compact?: boolean }) {
+/**
+ * "Get alerts on this phone": plan ending reminders, maintenance notices and (if ticked) offers.
+ * Once alerts are on for this phone the box disappears (CLEMENCE, 27 Dec); turning them off, or offers, is only on
+ * Profile, which passes `manage`.
+ */
+export function PushOptIn({ publicKey, lodge, compact, manage }: { publicKey: string; lodge?: string; compact?: boolean; manage?: boolean }) {
   const [state, setState] = useState<State>('loading');
+  const [justOn, setJustOn] = useState(false);
   const [promos, setPromos] = useState(true);
   const [error, setError] = useState('');
 
@@ -73,6 +78,7 @@ export function PushOptIn({ publicKey, lodge, compact }: { publicKey: string; lo
       const reg = await within(navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready), 15_000);
       const sub = (await reg.pushManager.getSubscription()) ?? await within(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) }), 20_000);
       await within(save(sub, promos, lodge), 15_000);
+      setJustOn(true);
       setState('on');
     } catch {
       setError('Could not turn on alerts. Check you are online, then try again.');
@@ -97,6 +103,10 @@ export function PushOptIn({ publicKey, lodge, compact }: { publicKey: string; lo
   }
 
   if (state === 'loading' || state === 'unsupported') return null;
+  if (!manage && state === 'on') {
+    // Already on: nothing to show here. Right after turning on, say once where to turn it off.
+    return justOn ? <div className="note ok pushbox-done">🔔 Alerts are on. You can turn them off in <a href="/profile">Profile</a>.</div> : null;
+  }
   return (
     <div className={`card pushbox${compact ? ' compact' : ''}`}>
       <div className="pushbox-head">
@@ -112,7 +122,7 @@ export function PushOptIn({ publicKey, lodge, compact }: { publicKey: string; lo
       {state === 'blocked' && <div className="note warn">Alerts are blocked. Allow notifications in your browser settings, then reload.</div>}
       {(state === 'off' || state === 'on' || state === 'working') && (
         <>
-          <label className="check"><input type="checkbox" checked={promos} onChange={(e) => togglePromos(e.target.checked)} />Also send me offers and buy-again reminders</label>
+          {(manage || state !== 'on') && <label className="check"><input type="checkbox" checked={promos} onChange={(e) => togglePromos(e.target.checked)} />Also send me offers and buy-again reminders</label>}
           <p style={{ margin: '12px 0 0' }}>
             {state === 'on'
               ? <button className="alt sm" onClick={turnOff}>Turn off alerts</button>
