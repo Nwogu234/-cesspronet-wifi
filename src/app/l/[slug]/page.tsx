@@ -107,11 +107,11 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
       <div className="list-group">
         <a href={hotspotLoginUrl(lodge.hotspot_login_url)} className="list-row">
           <span className="list-ico">🔑</span>
-          <span className="list-txt"><b>I already have a code</b><small>Opens the WiFi login page. Works only on the {lodge.name} WiFi.</small></span>
+          <span className="list-txt"><b>I already have a code</b><small>Opens the WiFi login page</small></span>
         </a>
         <details className="list-row">
           <summary><span className="list-ico">💳</span><span className="list-txt"><b>Payment page not loading?</b><small>Tap for help</small></span></summary>
-          <p>Some bank and wallet pages only open once you are online. Switch on mobile data for a minute to finish paying, or choose USSD if it is offered. Your code will be waiting in My WiFi.</p>
+          <p>Choose USSD, or switch on mobile data to finish paying.</p>
         </details>
         <Link href="/how-it-works" className="list-row">
           <span className="list-ico">❓</span>

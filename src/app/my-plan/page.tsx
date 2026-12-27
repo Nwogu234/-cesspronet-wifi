@@ -37,7 +37,7 @@ export default async function MyWifi() {
         <div className="empty">
           <div className="empty-ico" aria-hidden="true">📶</div>
           <b>No codes yet</b>
-          <p className="muted">When you buy a plan, your code is saved here so you never lose it.</p>
+          <p className="muted">Your codes are saved here.</p>
           <Link className="btn" href="/wifi">Buy a plan</Link>
         </div>
       )}

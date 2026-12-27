@@ -11,14 +11,14 @@ export default async function VerifyEmail({ searchParams }: { searchParams: Prom
       {ok ? (
         <>
           <h1>Email confirmed.</h1>
-          <p className="muted">Thank you. You can now reset your password by email, and we will email you before your plan runs out.</p>
-          <p><Link className="btn" href="/my-plan">Go to My plan</Link></p>
+          <p className="muted">Thank you. Plan reminders will come by email.</p>
+          <p><Link className="btn" href="/my-plan">Go to My WiFi</Link></p>
         </>
       ) : (
         <>
           <h1>This link did not work.</h1>
-          <p className="muted">It may be old, already used, or for an email you have since changed. Log in and press &quot;Send the link again&quot; on My plan.</p>
-          <p><Link className="btn" href="/my-plan">Go to My plan</Link></p>
+          <p className="muted">It may be old or already used. Send a new one from your Profile.</p>
+          <p><Link className="btn" href="/profile">Go to Profile</Link></p>
         </>
       )}
     </div>

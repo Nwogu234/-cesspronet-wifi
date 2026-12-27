@@ -26,7 +26,7 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
         <p className="muted">{[customer.email, customer.phone && prettyPhone(customer.phone)].filter(Boolean).join(' · ')}</p>
         {prefs && <p className="muted small">Member since {new Date(prefs.created_at).toLocaleDateString('en-NG', { month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' })}</p>}
       </section>
-      {sp.reset && <div className="note ok">Your new password is saved. Other phones that were logged in have been logged out.</div>}
+      {sp.reset && <div className="note ok">New password saved. Other phones were logged out.</div>}
 
       <h2 className="group-title">Account</h2>
       <div className="card group" id="email">
@@ -34,13 +34,13 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
         {!customer.email ? (
           <>
             <b>Add your email</b>
-            <p className="muted small">So you can reset your password yourself, and get plan reminders by email.</p>
+            <p className="muted small">For password resets and plan reminders.</p>
             <form action={setEmail} className="row"><div><input name="email" type="email" autoComplete="email" required placeholder="you@example.com" aria-label="Email" /></div><div style={{ flex: '0 0 auto' }}><button>Add email</button></div></form>
           </>
         ) : !prefs?.email_verified_at ? (
           <>
             <b>Confirm your email</b>
-            <p className="muted small">We sent a link to <b>{customer.email}</b>. Open it to confirm. Until then we cannot email you a password reset or reminders.</p>
+            <p className="muted small">We sent a link to <b>{customer.email}</b>. Open it to confirm.</p>
             <form action={resendVerify}><button className="alt sm">Send the link again</button></form>
             <details style={{ marginTop: 12 }}><summary className="muted">Wrong address?</summary>
               <form action={setEmail} className="row" style={{ marginTop: 8 }}><div><input name="email" type="email" required placeholder="you@example.com" aria-label="New email" /></div><div style={{ flex: '0 0 auto' }}><button className="sm">Change email</button></div></form>
