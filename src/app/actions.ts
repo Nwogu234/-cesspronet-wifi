@@ -10,6 +10,7 @@ import { payVia } from '@/lib/paystack';
 import { testMode } from '@/lib/mode';
 import { sendVerifyEmail } from '@/lib/account';
 import { recordAttempt, tooManyFails } from '@/lib/attempts';
+import { chooseMainLodge, chosenLodge } from '@/lib/lodge-choice';
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 
@@ -29,11 +30,15 @@ export async function buy(form: FormData) {
     // Most buyers are new, so ask them to create an account first. The page links to Log in for returning buyers.
     redirect(`/register?next=${encodeURIComponent(back)}&plan=${planId}`);
   }
-  await checkoutAndGo(customer, planId, back);
+  // Free days: CessPoints are only ever spent together with a plan being bought (0 to 3, checked again on the server).
+  const freeDays = Math.max(0, Math.min(3, Math.floor(Number(str(form, 'free_days')) || 0)));
+  await checkoutAndGo(customer, planId, back, freeDays);
 }
 
-async function checkoutAndGo(customer: { id: string; phone: string | null; email: string | null }, planId: string, back: string): Promise<never> {
-  const r = await beginCheckout(customer, planId, await testMode());
+async function checkoutAndGo(customer: { id: string; phone: string | null; email: string | null }, planId: string, back: string, freeDays = 0): Promise<never> {
+  // A buyer with no main lodge yet gets the lodge they buy at (it locks after the first real purchase).
+  await q('update customers set main_lodge_id = (select lodge_id from plans where id = $2) where id = $1 and main_lodge_id is null', [customer.id, planId]);
+  const r = await beginCheckout(customer, planId, await testMode(), freeDays);
   if (!r.ok) redirect(`${back}?e=${r.reason}`);
   redirect(r.url);
 }
@@ -41,6 +46,9 @@ async function checkoutAndGo(customer: { id: string; phone: string | null; email
 /** After sign-up or log-in: carry on to payment when a plan was chosen, otherwise go back where they came from. */
 async function afterSignIn(customerId: string, form: FormData, next: string): Promise<never> {
   await signInCustomer(customerId);
+  // The lodge picked before logging in becomes the main lodge, unless it is already locked by a purchase.
+  const picked = await chosenLodge();
+  if (picked) await chooseMainLodge(customerId, picked.id);
   const planId = str(form, 'plan');
   if (UUID.test(planId)) {
     const c = await one<{ id: string; phone: string | null; email: string | null }>('select id, phone, email from customers where id = $1', [customerId]);
@@ -113,6 +121,7 @@ export async function fakePay(form: FormData) {
   if (!order || (customer ? order.customer_id !== customer.id : Date.now() - new Date(order.created_at).getTime() > 3600_000)) redirect('/wifi');
   if (str(form, 'result') === 'cancel') {
     await q('select release_hold($1)', [order.id]);
+    await q('select release_hold(id) from orders where free_with = $1', [order.id]);
     redirect('/wifi');
   }
   await settle(reference, { fakePaid: true });

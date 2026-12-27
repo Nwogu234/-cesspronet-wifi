@@ -572,3 +572,22 @@ details.list-row > .code-row-body { padding:0 16px 14px; }
 .checkout .sum td { text-align:right; padding:6px 0; }
 .checkout .sum-total th, .checkout .sum-total td { font-weight:700; color:inherit; font-size:1.1rem; border-top:1px solid var(--line, #e5e7eb); padding-top:10px; }
 .checkout button.wide { width:100%; padding:14px; font-size:1.05rem; }
+.checkout .free-day { margin: 14px 0 6px; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--soft, #f2f5ff); }
+.checkout .free-day legend { font-weight: 600; padding: 0; margin-bottom: 6px; float: left; width: 100%; }
+.checkout .free-day-opts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 6px; clear: both; }
+.checkout .free-day small { color: var(--muted, #666); }
+
+/* The guest's lodge, top of My WiFi and Earn */
+.lodge-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 14px; padding:10px 14px; border-radius:14px; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.05); }
+.lodge-bar span { display:flex; flex-direction:column; }
+.lodge-bar small { color:var(--muted); font-size:.78rem; }
+.lodge-bar b { font-size:1rem; }
+.other-lodges { margin:16px 0; }
+.other-lodges > summary { cursor:pointer; color:var(--muted); font-size:.9rem; padding:8px 2px; }
+.other-lodges[open] > summary { margin-bottom:8px; }
+.lodge-ask { margin:4px 0 18px; }
+.lodge-ask h2 { margin:0 0 4px; }
+.lodge-ask p { margin:0 0 12px; }
+.lodge-main { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.lodge-main > span { display:flex; flex-direction:column; }
+.lodge-main > small { max-width:55%; text-align:right; }
