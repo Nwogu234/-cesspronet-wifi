@@ -64,7 +64,8 @@ await pas.p.goto(`${B}/profile`);
 const t = await text(pas.p);
 // self-change: no buttons on own card
 const ownCard = a.p.locator('.card', { hasText: 'Paschal Test' }).first();
-ok(await ownCard.getByRole('button').count() === 0, 'no buttons on your own card');
+// Only the alert email switches show on your own card: nothing that changes access.
+ok((await ownCard.getByRole('button').allTextContents()).every((b) => /alert/i.test(b)), 'no access buttons on your own card');
 // last Lord admin guard: Paschal switches off Bob and owner, then owner... check guard via form post as Bob demote? simulate: switch off owner + Bob, Paschal remains
 await a.p.locator('.card', { hasText: 'owner@test.local' }).getByRole('button', { name: 'Switch off access' }).click(); await a.p.waitForTimeout(1500);
 ok((await text(a.p)).includes('switched off'), 'owner login switched off');

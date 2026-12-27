@@ -10,7 +10,8 @@ const token = () => process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_
 
 export const flagsConfigured = () => Boolean(url() && token());
 
-async function redis(cmd: (string | number)[]): Promise<unknown> {
+/** One Upstash command; null when the store is missing or slow. Also used by the alert checks (lib/alerts.ts). */
+export async function redis(cmd: (string | number)[]): Promise<unknown> {
   if (!flagsConfigured()) return null;
   try {
     const res = await fetch(url(), {

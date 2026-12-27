@@ -4,9 +4,9 @@ import { normalisePhone, when } from '@/lib/format';
 import { siteUrl } from '@/lib/paystack';
 import { cookies } from 'next/headers';
 import { AGENT_TOKEN_COOKIE, agentApiEnabled } from '@/lib/agent';
-import { changeAdmin, createAgent, grantAdmin, issueAgentKey, resetTwoStep, restartAgent, stopAgent, teamResetLink } from '../../team-actions';
+import { changeAdmin, createAgent, grantAdmin, issueAgentKey, resetTwoStep, restartAgent, setAlerts, stopAgent, teamResetLink } from '../../team-actions';
 
-type Member = { id: string; name: string; email: string; role: string; active: boolean; linked: boolean; totp: boolean;
+type Member = { id: string; name: string; email: string; role: string; active: boolean; linked: boolean; totp: boolean; alerts: boolean; sec: boolean;
   granted_at: Date | null; granted_by: string | null };
 type Found = { id: string; full_name: string; email: string | null; phone: string | null; admin_role: string | null; admin_active: boolean | null };
 
@@ -15,7 +15,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
   const sp = await searchParams;
   const members = await q<Member>(
     `select a.id, coalesce(c.full_name, a.full_name) name, coalesce(c.email, a.email) email, a.role, a.active,
-            a.customer_id is not null linked, a.totp_enabled_at is not null totp, a.granted_at, coalesce(gc.full_name, g.full_name) granted_by
+            a.customer_id is not null linked, a.totp_enabled_at is not null totp, a.gets_alerts alerts, a.gets_security_alerts sec, a.granted_at, coalesce(gc.full_name, g.full_name) granted_by
        from admins a
        left join customers c on c.id = a.customer_id
        left join admins g on g.id = a.granted_by
@@ -58,11 +58,27 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ e
           <strong>{m.name}</strong> <span className={`tag ${m.role === 'owner' ? 'ok' : ''}`}>{roleLabel(m.role)}</span>
           {!m.active && <> <span className="tag warn">switched off</span></>}
           {m.totp ? <> <span className="tag ok">two-step on</span></> : m.role === 'owner' ? <> <span className="tag warn">no two-step yet</span></> : null}
+          {m.alerts && <> <span className="tag ok">gets alerts</span></>}
+          {m.sec && <> <span className="tag ok">gets security alerts</span></>}
           {m.id === me.id && <span className="muted"> · you</span>}
           <div className="muted">
             {m.email} · {m.linked ? 'logs in with their WiFi account' : 'separate admin login'}
             {m.granted_at && <><br />Given access {when(m.granted_at)}{m.granted_by ? ` by ${m.granted_by}` : ''}</>}
           </div>
+          {m.active && (
+            <div className="row" style={{ marginTop: 8, gap: 8 }}>
+              <form action={setAlerts} style={{ flex: '0 0 auto' }}>
+                <input type="hidden" name="id" value={m.id} /><input type="hidden" name="kind" value="team" />
+                <input type="hidden" name="on" value={m.alerts ? 'off' : 'on'} />
+                <button className="sm alt">{m.alerts ? 'Stop alert emails' : 'Send alert emails'}</button>
+              </form>
+              <form action={setAlerts} style={{ flex: '0 0 auto' }}>
+                <input type="hidden" name="id" value={m.id} /><input type="hidden" name="kind" value="security" />
+                <input type="hidden" name="on" value={m.sec ? 'off' : 'on'} />
+                <button className="sm alt">{m.sec ? 'Stop security alerts' : 'Send security alerts'}</button>
+              </form>
+            </div>
+          )}
           {m.id !== me.id && (
             <div className="row" style={{ marginTop: 8, gap: 8 }}>
               {m.active && (
