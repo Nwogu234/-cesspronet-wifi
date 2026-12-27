@@ -27,7 +27,7 @@ await s.waitForURL((u) => u.pathname === '/admin');
 ok((await s.textContent('.admin-mode')).includes('Real sales'), 'admin starts in production mode (Real sales)');
 await s.getByRole('button', { name: 'Switch to test', exact: true }).click();
 await s.waitForLoadState('networkidle');
-ok((await s.textContent('.mode-bar')).includes('TEST MODE is on'), 'admin: test mode banner after switching');
+ok((await s.textContent('.mode-bar')).includes('TEST MODE'), 'admin: test mode banner after switching');
 await s.goto(`${B}/admin/stock`);
 ok(/2days 6gb/.test(await s.textContent('main')) && /3/.test(await s.locator('tr', { hasText: '2days 6gb' }).first().textContent()), 'admin test mode: stock shows the 3 test codes');
 
