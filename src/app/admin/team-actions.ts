@@ -130,21 +130,24 @@ export async function createAgent(form: FormData) {
 export async function issueAgentKey(form: FormData) {
   const me = await requireOwner();
   const id = str(form, 'id');
+  // 'leads' = a key that can only add found leads (POST /api/agent/leads). Anything else = a full agent key.
+  const scope = str(form, 'scope') === 'leads' ? 'leads' : 'full';
   if (!UUID.test(id)) back('That agent was not found.');
   const { token, hash } = newAgentApiToken();
   const name = await tx(async (c) => {
     const a = (await c.query<{ full_name: string }>(`select full_name from admins where id = $1 and role = 'agent' and active for update`, [id])).rows[0];
     if (!a) return null;
     await c.query(`update agent_tokens set revoked_at = now(), revoked_by = $2 where admin_id = $1 and revoked_at is null`, [id, me.id]);
-    await c.query(`insert into agent_tokens (admin_id, token_hash, created_by, expires_at) values ($1, $2, $3, now() + interval '30 days')`, [id, hash, me.id]);
+    await c.query(`insert into agent_tokens (admin_id, token_hash, created_by, expires_at, scope) values ($1, $2, $3, now() + interval '30 days', $4)`, [id, hash, me.id, scope]);
     return a.full_name;
   });
   if (!name) back('That agent was not found, or it is switched off.');
   // Handed to the page in a short-lived cookie, never in the address bar.
   (await cookies()).set(AGENT_TOKEN_COOKIE, token, { httpOnly: true, sameSite: 'strict', secure: siteUrl().startsWith('https://'), path: '/admin/team', maxAge: 120 });
-  await logActivity(me.id, 'team', `Made a new key for agent ${name}`);
-  await alertLordAdmins('New agent key made', `${me.full_name} made a new 30-day key for the agent account ${name}. Any older key for it has stopped working.`, me.id);
-  back(`New key for ${name}. Copy it now: it is shown only once.`, true);
+  const what = scope === 'leads' ? 'leads-only key' : 'key';
+  await logActivity(me.id, 'team', `Made a new ${what} for agent ${name}`);
+  await alertLordAdmins(`New agent ${what} made`, `${me.full_name} made a new 30-day ${what} for the agent account ${name}. Any older key for it has stopped working.`, me.id);
+  back(`New ${what} for ${name}. Copy it now: it is shown only once.`, true);
 }
 
 /** Stops an agent's key at once. With "off", also switches the account off. */
@@ -196,4 +199,18 @@ export async function setAlerts(form: FormData) {
     await alertLordAdmins('Security alerts switched on', `${me.full_name} switched on security alert emails for ${row!.name}.`, me.id).catch(() => {});
   }
   back(`${kind === 'security' ? 'Security alerts' : 'Alert emails'} ${on === 'on' ? 'on' : 'off'} for ${row!.name}.`, true);
+}
+
+/** Who may mark a found lead "OK to reply" (Leads > Found online). Lord admin sets it for anyone, themselves included. */
+export async function setLeadApprover(form: FormData) {
+  const me = await requireOwner();
+  const id = str(form, 'id');
+  const on = str(form, 'on');
+  if (!UUID.test(id) || !['on', 'off'].includes(on)) back('Unknown setting.');
+  const row = await one<{ name: string }>(
+    `update admins a set approves_found_leads = $2 where a.id = $1 and a.active and a.role <> 'agent'
+     returning coalesce((select full_name from customers where id = a.customer_id), a.full_name) name`, [id, on === 'on']);
+  if (!row) back('That person was not found.');
+  await logActivity(me.id, 'team', `${on === 'on' ? 'Let' : 'Stopped'} ${row!.name} ${on === 'on' ? 'OK' : 'OKing'} found leads`);
+  back(`${row!.name} ${on === 'on' ? 'can now OK found leads.' : 'can no longer OK found leads.'}`, true);
 }

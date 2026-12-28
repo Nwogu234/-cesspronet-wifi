@@ -23,7 +23,7 @@ await p.goto(`${B}/admin/team`);
 await p.fill('input[name=name]', 'Muse'); await submit(p, 'Make agent account');
 ok((await p.textContent('body')).includes('Agent account Muse made'), 'Lord admin makes agent account');
 ok(!(await p.textContent('body')).match(/Muse\s*Lord admin|Muse\s*Admin/), 'agent is not listed as an admin');
-await submit(p, 'Make a key');
+await submit(p, 'Make a full key');
 const key1 = (await p.textContent('.note.warn code'))?.trim();
 ok(/^cag_[A-Za-z0-9_-]{43}$/.test(key1 ?? ''), 'key shown once on the page');
 ok(!p.url().includes('cag_'), 'key never in the address bar');
@@ -42,7 +42,7 @@ ok((await api('/api/agent/routers', 'cag_' + 'x'.repeat(43))).status === 401, 'w
 ok((await fetch(`${B}/admin`, { headers: { authorization: `Bearer ${key1}` }, redirect: 'manual' })).status !== 200, 'key gives no /admin access');
 
 // new key stops the old
-await p.goto(`${B}/admin/team`); await submit(p, 'Make a new key');
+await p.goto(`${B}/admin/team`); await submit(p, 'Make a new full key');
 const key2 = (await p.textContent('.note.warn code'))?.trim();
 ok(key2 && key2 !== key1, 'second key made');
 ok((await api('/api/agent/routers', key1)).status === 401, 'old key stops when a new one is made');
@@ -53,7 +53,7 @@ ok(last === 429, 'more than 60 calls a minute refused');
 // stop key, switch off
 await p.goto(`${B}/admin/team`); await submit(p, 'Stop key');
 ok((await api('/api/agent/routers', key2)).status === 401, 'Stop key works at once');
-await submit(p, 'Make a key'); const key3 = (await p.textContent('.note.warn code'))?.trim();
+await submit(p, 'Make a full key'); const key3 = (await p.textContent('.note.warn code'))?.trim();
 ok((await api('/api/agent/routers', key3)).status === 200, 'key 3 works');
 await p.goto(`${B}/admin/team`); await submit(p, 'Switch off agent');
 ok((await api('/api/agent/routers', key3)).status === 401, 'switched-off agent refused');

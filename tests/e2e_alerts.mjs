@@ -111,7 +111,7 @@ await own.goto(`${B}/admin/alerts`);
 ok((await own.textContent('body')).includes('SECRET-SEC'), 'with security alerts on: shown');
 await own.goto(`${B}/admin/team`);
 await own.fill('input[name=name]', 'Muse'); await submit(own, 'Make agent account');
-await submit(own, 'Make a key');
+await submit(own, 'Make a full key');
 const key = (await own.textContent('.note.warn code'))?.trim();
 const ag = await fetch(`${B}/api/agent/alerts`, { headers: { authorization: `Bearer ${key}` } });
 const list = (await ag.json()).alerts ?? [];
