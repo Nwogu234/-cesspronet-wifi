@@ -41,6 +41,8 @@ export async function claimTaskAction(form: FormData) {
   const t = TASKS.find((x) => x.key === key)!;
   back(r === 'ok' ? `+${t.points} CessPoints added.` : r === 'done' ? 'You already got these points.'
     : r === 'locked' ? 'Tasks unlock after your first plan.'
+    : key === 'email' ? 'Confirm your email first: open the link we sent you, or add it on Profile.'
+    : key === 'streak' ? 'Not 4 weeks yet. Keep a plan running and try again.'
     : key === 'alerts' ? 'Alerts are not reaching this phone yet. Turn them on on My WiFi, then try again.'
     : 'Open Cesspro WiFi from your home screen, then tap again.');
 }
