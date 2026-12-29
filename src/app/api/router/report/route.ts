@@ -17,8 +17,9 @@ export async function POST(req: NextRequest) {
   try { body = JSON.parse(raw); } catch { return NextResponse.json({ ok: false, error: 'bad json' }, { status: 400 }); }
   if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'bad json' }, { status: 400 });
   await clearFlag(router.hash); // before claiming, so a command queued from now on raises it again
-  const saved = await saveReport(router.id, body);
+  const worker = isWorker(req.headers.get('x-cesspro-worker'));
+  const saved = await saveReport(router.id, body, { worker });
   after(() => noteRouterReport(router.id).catch((e) => console.error('[alert] report note', e)));
-  const commands = await claimCommands(router.id, isWorker(req.headers.get('x-cesspro-worker')));
+  const commands = await claimCommands(router.id, worker);
   return NextResponse.json({ ok: true, saved, commands });
 }

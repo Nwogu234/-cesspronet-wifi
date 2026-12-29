@@ -90,6 +90,8 @@ export type Report = {
   sessions?: { user?: string; mac?: string; address?: string; uptime?: number; bytes_in?: number; bytes_out?: number }[];
   users?: { name?: string; id?: string; profile?: string; comment?: string; disabled?: boolean | string; bytes_in?: number; bytes_out?: number; limit_bytes_total?: number; uptime?: number }[];
   traffic?: { rx?: number; tx?: number };
+  /** The tunnel worker reads the user list first and the open sessions after it (from 29 Dec), and says so. */
+  read_order?: string;
 };
 
 // ---------------------------------------------------------------- tunnel worker
@@ -104,13 +106,13 @@ export function isWorker(auth: string | null): boolean {
 }
 
 /** Saves one report from a router. `users`, when sent, is the router's whole hotspot user list. */
-export async function saveReport(routerId: string, r: Report): Promise<{ sessions: number; users: number | null }> {
-  const out = await saveReportTx(routerId, r);
+export async function saveReport(routerId: string, r: Report, from: { worker?: boolean } = {}): Promise<{ sessions: number; users: number | null }> {
+  const out = await saveReportTx(routerId, r, from.worker === true && r.read_order === 'users_then_sessions');
   if (out.flags.length) await alertCodeFlags(routerId, out.flags).catch((e) => console.error('code check alert failed', e));
   return { sessions: out.sessions, users: out.users };
 }
 
-async function saveReportTx(routerId: string, r: Report): Promise<{ sessions: number; users: number | null; flags: NewFlag[] }> {
+async function saveReportTx(routerId: string, r: Report, usersFirst: boolean): Promise<{ sessions: number; users: number | null; flags: NewFlag[] }> {
   const clock = parseRouterTime(r.clock);
   const sessions = Array.isArray(r.sessions) ? r.sessions.slice(0, 1000) : [];
   return tx(async (c) => {
@@ -183,17 +185,25 @@ async function saveReportTx(routerId: string, r: Report): Promise<{ sessions: nu
 
   // Guests online right now. The expiry script's ACT: stamp can come hours after the first login, so My WiFi
   // showed 0 days for a guest online all along (CLEMENCE, 29 Dec). With no start yet, take the oldest open session's
-  // login time; the router's ACT: stamp replaces it when it comes (update above). Open sessions' bytes are NOT
-  // written here: the worker reads sessions and users at slightly different moments, so a session that closes in
-  // between would be counted twice for good. My WiFi adds them only when it shows the page (orders.ts open_bytes).
+  // login time; the router's ACT: stamp replaces it when it comes (update above).
+  // Open sessions' bytes count toward the stored total (and so the data alerts) ONLY when the tunnel worker read the
+  // user list BEFORE the sessions in this same report: then a session that closes in between is in neither list, so
+  // the total can come out a little low but never counts a session twice. Any other order (the router's own
+  // check-in, an older worker) could count a closing session twice for good, so those reports only set the start.
   await q(
     `update codes c
-        set first_used_at = coalesce(c.first_used_at, now() - make_interval(secs => s.up)),
-            last_synced_at = now()
-       from (select user_name, coalesce(max(uptime_seconds), 0) up from router_sessions where router_id = $1 group by user_name) s
+        set first_used_at   = coalesce(c.first_used_at, now() - make_interval(secs => s.up)),
+            data_used_bytes = case when $2 then greatest(coalesce(c.data_used_bytes, 0), coalesce(u.bytes_in + u.bytes_out, 0) + s.bytes) else c.data_used_bytes end,
+            data_left_bytes = case when $2 and u.limit_bytes_total is not null
+                                   then greatest(0, u.limit_bytes_total - greatest(coalesce(c.data_used_bytes, 0), coalesce(u.bytes_in + u.bytes_out, 0) + s.bytes))
+                                   else c.data_left_bytes end,
+            last_synced_at  = now()
+       from (select user_name, sum(coalesce(bytes_in, 0) + coalesce(bytes_out, 0)) bytes, coalesce(max(uptime_seconds), 0) up
+               from router_sessions where router_id = $1 group by user_name) s
        join routers r on r.id = $1
+       left join router_users u on u.router_id = $1 and u.name = s.user_name
       where c.lodge_id = r.lodge_id and c.code = s.user_name and c.order_id is not null`,
-    [routerId]);
+    [routerId, usersFirst && userCount !== null]);
 
   const rx = int(r.traffic?.rx), tx = int(r.traffic?.tx);
   if (rx !== null && tx !== null) {
