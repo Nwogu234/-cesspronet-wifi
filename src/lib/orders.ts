@@ -14,6 +14,8 @@ export type OrderView = {
   speed_label: string | null; devices: number; points_spent: number; voucher_of: string | null; use_by: Date | null; code: string | null; code_password: string | null; code_state: string | null;
   hotspot_login_url: string | null; first_used_at: Date | null; time_left_seconds: string | null; data_left_bytes: string | null; last_synced_at: Date | null;
   duration_minutes: number | null; data_mb: number | null; data_used_bytes: string | null; ends_at: Date | null; router_seen_at: Date | null;
+  /** Bytes in the code's sessions open right now (not yet in the router's user total). Added only for display. */
+  open_bytes: string | null;
 };
 
 const ORDER_SELECT = `
@@ -23,7 +25,10 @@ const ORDER_SELECT = `
          case when o.status = 'fulfilled' then c.password end as code_password,
          case when o.status = 'fulfilled' then c.state::text end as code_state,
          c.first_used_at, c.time_left_seconds, c.data_left_bytes, c.last_synced_at, c.data_used_bytes, c.ends_at,
-         (select rt.last_seen_at from routers rt where rt.lodge_id = o.lodge_id) as router_seen_at
+         (select rt.last_seen_at from routers rt where rt.lodge_id = o.lodge_id) as router_seen_at,
+         case when o.status = 'fulfilled' and c.code is not null then
+           (select sum(coalesce(rs.bytes_in, 0) + coalesce(rs.bytes_out, 0)) from router_sessions rs join routers rt on rt.id = rs.router_id
+             where rt.lodge_id = o.lodge_id and rs.user_name = c.code) end as open_bytes
   from orders o
   join lodges l on l.id = o.lodge_id
   join plans p on p.id = o.plan_id

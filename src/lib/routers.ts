@@ -181,6 +181,20 @@ async function saveReportTx(routerId: string, r: Report): Promise<{ sessions: nu
     }
   }
 
+  // Guests online right now. The expiry script's ACT: stamp can come hours after the first login, so My WiFi
+  // showed 0 days for a guest online all along (CLEMENCE, 29 Dec). With no start yet, take the oldest open session's
+  // login time; the router's ACT: stamp replaces it when it comes (update above). Open sessions' bytes are NOT
+  // written here: the worker reads sessions and users at slightly different moments, so a session that closes in
+  // between would be counted twice for good. My WiFi adds them only when it shows the page (orders.ts open_bytes).
+  await q(
+    `update codes c
+        set first_used_at = coalesce(c.first_used_at, now() - make_interval(secs => s.up)),
+            last_synced_at = now()
+       from (select user_name, coalesce(max(uptime_seconds), 0) up from router_sessions where router_id = $1 group by user_name) s
+       join routers r on r.id = $1
+      where c.lodge_id = r.lodge_id and c.code = s.user_name and c.order_id is not null`,
+    [routerId]);
+
   const rx = int(r.traffic?.rx), tx = int(r.traffic?.tx);
   if (rx !== null && tx !== null) {
     await q('insert into router_traffic (router_id, rx_bytes, tx_bytes) values ($1, $2, $3) on conflict do nothing', [routerId, rx, tx]);
