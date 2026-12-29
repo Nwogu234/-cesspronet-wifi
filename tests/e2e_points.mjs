@@ -194,6 +194,33 @@ await c.goto(`${B}/earn`);
 ok((await big(c)) === '0' && (await text(c)).includes('Expired after 90 days'), 'an expired lot stops counting and shows in history');
 await db.query(`update point_lots set expires_at = now() + interval '90 days'`);
 
+// "Earn more CessPoints" tasks: once each, only after a real purchase
+const fresh = await register(await browser.newContext({ viewport: { width: 390, height: 844 } }), 'Bola New', 'bola-e2e@test.local', '08055556666');
+await fresh.goto(`${B}/earn`);
+ok((await text(fresh)).includes('Earn more CessPoints') && (await text(fresh)).includes('Unlocks after your first plan') && !(await fresh.getByRole('button', { name: /^Get 100/ }).count()), 'tasks locked before a first plan');
+await c.goto(`${B}/earn`);
+ok((await c.locator('#tasks').count()) === 1 && (await c.getByRole('link', { name: 'Turn on' }).count()) === 1 && !(await c.getByRole('button', { name: /^Get 100/ }).count()), 'alerts task: Turn on, and no app button outside the app');
+// a saved phone that alerts can't reach (made-up subscription): no points
+await db.query(`insert into push_subscriptions (customer_id, endpoint, p256dh, auth) values ($1, 'https://fcm.googleapis.com/fcm/send/e2e-fake', 'BAbc', 'xyz')`, [adaId]);
+await c.goto(`${B}/earn`);
+const lotsBefore = (await db.query(`select count(*)::int n from point_lots where source = 'task'`)).rows[0].n;
+await c.getByRole('button', { name: 'Get 100' }).click(); await c.waitForURL(/pts=/);
+ok((await text(c)).includes('Alerts are not reaching this phone yet') && (await db.query(`select count(*)::int n from point_lots where source = 'task'`)).rows[0].n === lotsBefore, 'alerts that never arrive earn nothing');
+await db.query(`delete from push_subscriptions where endpoint like '%e2e-fake'`);
+// inside the installed app: collect once, even with two taps at the same moment
+const appCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await cctx.storageState() });
+await appCtx.addInitScript(() => { const m = window.matchMedia.bind(window); window.matchMedia = (q) => (q.includes('standalone') ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false } : m(q)); });
+const a1 = await appCtx.newPage(), a2 = await appCtx.newPage();
+await a1.goto(`${B}/earn`); await a2.goto(`${B}/earn`);
+const before2 = Number((await big(a1)).replace(/,/g, ''));
+await Promise.all([a1.getByRole('button', { name: 'Get 100' }).click(), a2.getByRole('button', { name: 'Get 100' }).click()]);
+await Promise.all([a1.waitForURL(/pts=/), a2.waitForURL(/pts=/)]);
+const appLots = await db.query(`select count(*)::int n, sum(points)::int p from point_lots where source = 'task' and customer_id = $1`, [adaId]);
+ok(appLots.rows[0].n === 1 && appLots.rows[0].p === 100, 'app task paid once: ' + JSON.stringify(appLots.rows[0]));
+await a1.goto(`${B}/earn`);
+ok(Number((await big(a1)).replace(/,/g, '')) === before2 + 100 && (await text(a1)).includes('Bonus: install the cesspro app') && !(await a1.getByRole('button', { name: 'Get 100' }).count()), 'app task: +100, in history, done');
+await shot(a1, 'earn-tasks');
+
 // ---------------------------------------------------------------- Ambassadors
 const s = await register(await browser.newContext({ viewport: { width: 390, height: 844 } }), 'Chiamaka Obi', 'chi@test.local', '08033334444');
 await s.goto(`${B}/earn?tab=cash`);
