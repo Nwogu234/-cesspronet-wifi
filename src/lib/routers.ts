@@ -181,6 +181,25 @@ async function saveReportTx(routerId: string, r: Report): Promise<{ sessions: nu
     }
   }
 
+  // Guests online right now. A hotspot user's own counters only grow when a session ends, and the expiry script's
+  // ACT: stamp can come later, so My WiFi showed 0 for someone online for hours (CLEMENCE, 29 Dec). Add the open
+  // sessions to the user's counters (all devices, all sessions together) and, with no ACT: stamp yet, take the start
+  // as the oldest open session's login time. The router's ACT:/EXP: stamps still win once they come (update above).
+  await q(
+    `update codes c
+        set first_used_at   = coalesce(c.first_used_at, now() - make_interval(secs => s.up)),
+            data_used_bytes = greatest(coalesce(c.data_used_bytes, 0), coalesce(u.bytes_in + u.bytes_out, 0) + s.bytes),
+            data_left_bytes = case when u.limit_bytes_total is not null
+                                   then greatest(0, u.limit_bytes_total - greatest(coalesce(c.data_used_bytes, 0), coalesce(u.bytes_in + u.bytes_out, 0) + s.bytes))
+                                   else c.data_left_bytes end,
+            last_synced_at  = now()
+       from (select user_name, sum(coalesce(bytes_in, 0) + coalesce(bytes_out, 0)) bytes, coalesce(max(uptime_seconds), 0) up
+               from router_sessions where router_id = $1 group by user_name) s
+       join routers r on r.id = $1
+       left join router_users u on u.router_id = $1 and u.name = s.user_name
+      where c.lodge_id = r.lodge_id and c.code = s.user_name and c.order_id is not null`,
+    [routerId]);
+
   const rx = int(r.traffic?.rx), tx = int(r.traffic?.tx);
   if (rx !== null && tx !== null) {
     await q('insert into router_traffic (router_id, rx_bytes, tx_bytes) values ($1, $2, $3) on conflict do nothing', [routerId, rx, tx]);

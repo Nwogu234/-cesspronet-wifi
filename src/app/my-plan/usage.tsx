@@ -41,7 +41,8 @@ export function usageOf(o: OrderView): Usage {
   const checked = new Date(o.last_synced_at);
   if (!o.first_used_at) return { kind: 'waiting', checked, plan };
   const started = new Date(o.first_used_at);
-  const ends = o.ends_at ? new Date(o.ends_at) : null;
+  // The router's EXP: stamp; until it comes, the plan's length from the start.
+  const ends = o.ends_at ? new Date(o.ends_at) : plan.totalS ? new Date(started.getTime() + plan.totalS * 1000) : null;
   const now = Date.now();
   const dataUsed = o.data_used_bytes !== null ? Number(o.data_used_bytes) : null;
   // The router's own limit wins; else the plan's data size.
@@ -65,51 +66,52 @@ export function usageShort(u: Usage): string | null {
   return null;
 }
 
-/** "Days" for plans of a day or more, else "Time". */
-const timeName = (totalS: number | null) => (totalS !== null && totalS >= 86400 ? 'Days' : 'Time');
+const DAY = 86400;
+const isDays = (totalS: number | null): totalS is number => totalS !== null && totalS >= DAY;
+/** "Day 2 of 7": the day the guest is on now, all sessions together. */
+const dayOf = (usedS: number, totalS: number) => { const n = Math.max(1, Math.round(totalS / DAY)); return `Day ${Math.min(n, Math.floor(usedS / DAY) + 1)} of ${n}`; };
 
-function Meter({ name, used, left, total, note }: { name: string; used: string; left: string | null; total: string | null; note?: string }) {
+function Row({ name, main, sub, pct }: { name: string; main: React.ReactNode; sub?: string | null; pct?: number | null }) {
   return (
-    <div className="usage-meter">
-      <span className="usage-name">{name}</span>
-      <span className="usage-nums"><b>{used}</b> used{left !== null && <> · <b>{left}</b> left</>}</span>
-      {(total || note) && <span className="usage-of">{total ? `of ${total}` : note}</span>}
+    <div className="usage-row">
+      <div className="usage-meter">
+        <span className="usage-name">{name}</span>
+        <span className="usage-nums">{main}</span>
+        {sub && <span className="usage-of">{sub}</span>}
+      </div>
+      {pct !== null && pct !== undefined && <div className="usage-bar"><i style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></div>}
     </div>
   );
 }
-const Bar = ({ pct }: { pct: number | null }) => (pct === null ? null : <div className="usage-bar"><i style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></div>);
 
-/** The usage panel: days (or time) used and left, data used and left, with bars, and when the router last reported. */
+/** The usage panel: one total for the whole plan, all sessions and devices added together. "Day 2 of 7", "1.50 GB used". */
 export function UsagePanel({ u, dark }: { u: Usage; dark?: boolean }) {
   const cls = `usage${dark ? ' dark' : ''}`;
   if (u.kind === 'unknown') return u.why ? <p className={`usage-none${dark ? ' dark' : ''}`}>{u.why}</p> : null;
   if (u.kind === 'waiting') {
-    // Nothing used yet: the whole plan is left.
+    const { totalS, dataTotal } = u.plan;
     return (
       <div className={cls}>
-        <p className="usage-state">Not started. It starts when you first connect.</p>
-        {u.plan.totalS !== null && <div className="usage-row"><Meter name={timeName(u.plan.totalS)} used={timeName(u.plan.totalS) === 'Days' ? '0 days' : '0 min'} left={span(u.plan.totalS)} total={null} /><Bar pct={0} /></div>}
-        <div className="usage-row">
-          {u.plan.dataTotal !== null ? <><Meter name="Data" used="0 MB" left={size(u.plan.dataTotal)} total={null} /><Bar pct={0} /></>
-            : <Meter name="Data" used="0 MB" left={null} total={null} note="No data limit" />}
-        </div>
+        <p className="usage-state">Not started yet. It starts when you first connect.</p>
+        {totalS !== null && <Row name={isDays(totalS) ? 'Days' : 'Time'} main={<b>{span(totalS)}</b>} sub="to use" />}
+        <Row name="Data" main={<b>{dataTotal !== null ? size(dataTotal) : 'Unlimited'}</b>} />
         <p className="usage-checked">Checked {ago(u.checked)}</p>
       </div>
     );
   }
   const active = u.kind === 'active';
+  const dataUsed = u.dataUsed ?? 0;
   return (
     <div className={cls}>
       <p className="usage-state">{active ? <>Started {when(u.started)}</> : u.dataOut ? <>Data finished</> : <>Plan finished {when(u.ends)}</>}</p>
-      <div className="usage-row">
-        <Meter name={timeName(u.totalS)} used={span(u.usedS)} left={u.leftS !== null && active ? span(u.leftS) : null} total={u.totalS ? span(u.totalS) : null} />
-        <Bar pct={u.totalS ? (u.usedS / u.totalS) * 100 : null} />
-      </div>
-      <div className="usage-row">
-        {u.dataUsed === null ? <Meter name="Data" used="–" left={null} total={u.dataTotal !== null ? size(u.dataTotal) : null} note="Not reported yet" />
-          : u.dataTotal !== null ? <><Meter name="Data" used={size(u.dataUsed)} left={size(u.dataLeft ?? 0)} total={size(u.dataTotal)} /><Bar pct={(u.dataUsed / u.dataTotal) * 100} /></>
-          : <Meter name="Data" used={size(u.dataUsed)} left={null} total={null} note="No data limit" />}
-      </div>
+      {isDays(u.totalS)
+        ? <Row name="Days" main={<b>{active ? dayOf(u.usedS, u.totalS) : `${Math.round(u.totalS / DAY)} of ${Math.round(u.totalS / DAY)} days`}</b>}
+            sub={active && u.leftS !== null ? `${span(u.leftS)} left` : null} pct={(u.usedS / u.totalS) * 100} />
+        : <Row name="Time" main={<><b>{span(u.usedS)}</b> used</>} sub={active && u.leftS !== null ? `${span(u.leftS)} left` : null}
+            pct={u.totalS ? (u.usedS / u.totalS) * 100 : null} />}
+      <Row name="Data" main={<><b>{size(dataUsed)}</b> used</>}
+        sub={u.dataTotal !== null ? `of ${size(u.dataTotal)} · ${size(u.dataLeft ?? 0)} left` : 'No data limit'}
+        pct={u.dataTotal ? (dataUsed / u.dataTotal) * 100 : null} />
       <p className="usage-checked">From the lodge router, checked {ago(u.checked)}</p>
     </div>
   );
