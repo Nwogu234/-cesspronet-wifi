@@ -4,6 +4,7 @@ import { requireCustomer } from '@/lib/auth';
 import { q } from '@/lib/db';
 import { str } from '@/lib/format';
 import { ambassadorFor, join } from '@/lib/ambassadors';
+import { claimTask, isTaskKey, TASKS, type TaskKey } from '@/lib/tasks';
 
 /** Become a Cesspro Ambassador: gets a personal code and share link straight away. */
 export async function joinAmbassadors(form: FormData) {
@@ -28,4 +29,18 @@ export async function saveBank(form: FormData) {
                   bank_changed_at = case when (bank_name, account_number, account_name) is distinct from ($2, $3, $4) then now() else bank_changed_at end
             where id = $1`, [a.id, bank, number, name]);
   redirect('/earn?bank=1#bank');
+}
+
+/** Collect the points for an "Earn more CessPoints" task. Checked again on the server: see claimTask. */
+export async function claimTaskAction(form: FormData) {
+  const c = await requireCustomer('/earn');
+  const key = str(form, 'task');
+  const back = (m: string) => redirect('/earn?pts=' + encodeURIComponent(m) + '#tasks');
+  if (!isTaskKey(key)) back('That task was not found.');
+  const r = await claimTask(c.id, key as TaskKey, { standalone: form.get('standalone') === '1' });
+  const t = TASKS.find((x) => x.key === key)!;
+  back(r === 'ok' ? `+${t.points} CessPoints added.` : r === 'done' ? 'You already got these points.'
+    : r === 'locked' ? 'Tasks unlock after your first plan.'
+    : key === 'alerts' ? 'Alerts are not reaching this phone yet. Turn them on on My WiFi, then try again.'
+    : 'Open Cesspro WiFi from your home screen, then tap again.');
 }

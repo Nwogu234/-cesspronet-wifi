@@ -11,6 +11,9 @@ import { ordersForCustomer } from '@/lib/orders';
 import { balance, history, rewards, vouchers, POINTS_DAYS, VOUCHER_MAX_DAYS, VOUCHER_USE_DAYS, type Voucher } from '@/lib/points';
 import { activeLodges, chosenLodge, mainLodge } from '@/lib/lodge-choice';
 import { LodgeAsk, LodgeBar } from '../remember-lodge';
+import { taskState, TASKS } from '@/lib/tasks';
+import { claimTaskAction } from './actions';
+import { AppTaskButton } from './app-task';
 
 export const metadata: Metadata = {
   title: 'Earn · CessPoints and Cesspro Ambassadors',
@@ -186,7 +189,7 @@ async function Points({ customerId, message }: { customerId: string | null; mess
       </>
     );
   }
-  const [pts, ptsHistory, mine] = await Promise.all([balance(customerId, test), history(customerId, test), vouchers(customerId, test)]);
+  const [pts, ptsHistory, mine, tasks] = await Promise.all([balance(customerId, test), history(customerId, test), vouchers(customerId, test), taskState(customerId)]);
   const pct = cheapest ? Math.min(100, (pts.points / cheapest) * 100) : 0;
   return (
     <>
@@ -222,6 +225,26 @@ async function Points({ customerId, message }: { customerId: string | null; mess
           </div>
         </>
       )}
+
+      <h2 id="tasks">Earn more CessPoints</h2>
+      {!tasks.unlocked && <p className="muted small">Unlocks after your first plan.</p>}
+      <div className="list-group">
+        {TASKS.map((t) => {
+          const done = tasks.done.includes(t.key);
+          return (
+            <div className="list-row" key={t.key}>
+              <span className="list-ico">{t.icon}</span>
+              <span className="list-txt"><b>{t.title}</b><small>{done ? 'Done' : `+${t.points} points. ${t.hint}`}</small></span>
+              {done ? <span className="tag ok">✓</span>
+                : !tasks.unlocked ? null
+                : t.key === 'alerts' ? (tasks.alertsOn
+                    ? <form action={claimTaskAction}><input type="hidden" name="task" value="alerts" /><button className="sm">Get {t.points}</button></form>
+                    : <Link className="btn sm alt" href="/my-plan">Turn on</Link>)
+                : <AppTaskButton action={claimTaskAction} points={t.points} />}
+            </div>
+          );
+        })}
+      </div>
 
       {howTo}
 
