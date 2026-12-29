@@ -142,7 +142,17 @@ export const REMINDER_STAGES = [
   { stage: 'again_14d', from: 14 * 1440, to: 15 * 1440, setting: 'comeback_reminders', promo: true, label: '2 weeks after it ended' },
 ] as const;
 
-function reminderText(stage: string, d: { plan_name: string; lodge_name: string; ends_at: Date }): { title: string; body: string } {
+/** Data plans (CLEMENCE, 29 Dec): one alert when the data is nearly used up, one when it is finished. From the router's counts. */
+export const DATA_REMINDER_STAGES = [
+  { stage: 'data_low', label: 'Data nearly finished (10% left)' },
+  { stage: 'data_out', label: 'Data finished' },
+] as const;
+
+const mb = (bytes: number) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`);
+
+function reminderText(stage: string, d: { plan_name: string; lodge_name: string; ends_at: Date; data_left?: string | null }): { title: string; body: string } {
+  if (stage === 'data_low') return { title: `Your ${d.plan_name} data is almost finished`, body: `About ${mb(Number(d.data_left ?? 0))} left at ${d.lodge_name}. Top up now to stay online.` };
+  if (stage === 'data_out') return { title: 'Your WiFi data is finished', body: `Your ${d.plan_name} data at ${d.lodge_name} is used up. Buy a new plan in under a minute.` };
   const at = new Date(d.ends_at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', weekday: 'short', hour: 'numeric', minute: '2-digit' });
   switch (stage) {
     case 'ending': return { title: `Your ${d.plan_name} WiFi is running out`, body: `Your plan at ${d.lodge_name} may end around ${at}. Top up now to stay online.` };
@@ -157,13 +167,16 @@ function reminderText(stage: string, d: { plan_name: string; lodge_name: string;
  * sync (Plan A) runs; until then it counts from the time of purchase.
  * Only the customer's latest plan at a lodge counts: buying again stops the reminders for the old one.
  */
+type Due = { order_id: string; customer_id: string; email: string | null; email_alerts: boolean; email_promos: boolean; plan_name: string; lodge_name: string;
+  slug: string; ends_at: Date; stage: string; promo: boolean; data_left?: string | null };
+
 export async function sendPlanReminders(): Promise<{ orders: number; sent: number; failed: number; emailed: number }> {
   const none = { orders: 0, sent: 0, failed: 0, emailed: 0 };
   if (!pushConfigured() && !emailConfigured()) return none;
   const on = { plan_reminders: await settingOn('plan_reminders'), comeback_reminders: await settingOn('comeback_reminders') };
   const stages = REMINDER_STAGES.filter((s) => on[s.setting]);
   if (!stages.length) return none;
-  const due = await q<{ order_id: string; customer_id: string; email: string | null; email_alerts: boolean; email_promos: boolean; plan_name: string; lodge_name: string; slug: string; ends_at: Date; stage: string; promo: boolean }>(
+  const due = await q<Due>(
     `with st(stage, from_min, to_min, promo) as (select * from jsonb_to_recordset($1::jsonb) as t(stage text, "from" int, "to" int, promo boolean)),
      x as (
        select o.id order_id, o.customer_id, case when cu.email_verified_at is not null then cu.email end email, cu.email_alerts, cu.email_promos, o.lodge_id, o.fulfilled_at, p.name plan_name, l.name lodge_name, l.slug,
@@ -188,7 +201,31 @@ export async function sendPlanReminders(): Promise<{ orders: number; sent: numbe
        from x join st on now() >= x.ends_at + make_interval(mins => coalesce(st.from_min, -x.lead_min))
                      and now() <  x.ends_at + make_interval(mins => st.to_min)
       where not exists (select 1 from plan_reminders r where r.order_id = x.order_id and r.stage = st.stage)
+        and not (st.stage in ('ending', 'ended') and exists (select 1 from plan_reminders r where r.order_id = x.order_id and r.stage = 'data_out'))
       limit 500`, [JSON.stringify(stages), emailConfigured()]);
+  // Data plans: the router's latest count says the data is nearly or fully used. Only fresh counts, only the latest plan.
+  const dataDue = on.plan_reminders ? await q<Due>(
+    `with x as (
+       select o.id order_id, o.customer_id, case when cu.email_verified_at is not null then cu.email end email, cu.email_alerts, cu.email_promos,
+              p.name plan_name, l.name lodge_name, l.slug, c.data_used_bytes used,
+              c.data_used_bytes + c.data_left_bytes total
+         from orders o join plans p on p.id = o.plan_id join lodges l on l.id = o.lodge_id join codes c on c.id = o.code_id
+         join customers cu on cu.id = o.customer_id
+        where o.status = 'fulfilled' and not o.is_test and o.fulfilled_at > now() - interval '120 days'
+          and c.state in ('sold', 'delivered') and c.first_used_at is not null and c.data_used_bytes is not null
+          and c.last_synced_at > now() - interval '2 hours' and (c.ends_at is null or c.ends_at > now())
+          and c.data_left_bytes is not null  -- only plans the router really caps
+          and (exists (select 1 from push_subscriptions s where s.customer_id = o.customer_id)
+               or ($1 and cu.email is not null and cu.email_verified_at is not null and cu.email_alerts))
+          and not exists (select 1 from orders o2 where o2.customer_id = o.customer_id and o2.lodge_id = o.lodge_id
+                            and o2.status = 'fulfilled' and not o2.is_test and o2.fulfilled_at > o.fulfilled_at and o2.use_by is null)),
+     y as (select x.*, greatest(0, total - used) data_left,
+                  case when used >= total then 'data_out' when total - used <= total / 10 then 'data_low' end stage from x where total > 0)
+     select order_id, customer_id, email, email_alerts, email_promos, plan_name, lodge_name, slug, now() ends_at, stage, false promo, data_left::text data_left
+       from y where stage is not null
+        and not exists (select 1 from plan_reminders r where r.order_id = y.order_id and r.stage = y.stage)
+      limit 500`, [emailConfigured()]) : [];
+  due.push(...dataDue);
   let sent = 0, failed = 0, orders = 0, emailed = 0;
   const mails: AlertEmail[] = [];
   const mailed: [string, string][] = [];
@@ -201,7 +238,7 @@ export async function sendPlanReminders(): Promise<{ orders: number; sent: numbe
     const r = await sendToSubs(subs, { ...text, url: `/l/${d.slug}`, tag: `plan-${d.order_id}` });
     if (d.email && d.email_alerts && (!d.promo || d.email_promos) && emailConfigured()) {
       mails.push({ to: d.email, customerId: d.customer_id, subject: text.title, heading: text.title, body: text.body,
-        button: d.stage === 'ending' ? 'Top up now' : 'Buy a plan', path: `/l/${d.slug}`, promo: d.promo });
+        button: d.stage === 'ending' || d.stage === 'data_low' ? 'Top up now' : 'Buy a plan', path: `/l/${d.slug}`, promo: d.promo });
       mailed.push([d.order_id, d.stage]);
     }
     await q('update plan_reminders set sent = $3, failed = $4 where order_id = $1 and stage = $2', [d.order_id, d.stage, r.sent, r.failed]);

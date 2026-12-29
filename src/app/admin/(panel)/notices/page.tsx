@@ -2,7 +2,7 @@ import { requireAdmin } from '@/lib/auth';
 import { q } from '@/lib/db';
 import { when } from '@/lib/format';
 import { emailConfigured } from '@/lib/email';
-import { NOTICE_KINDS, REMINDER_STAGES, pushConfigured, settingOn } from '@/lib/push';
+import { DATA_REMINDER_STAGES, NOTICE_KINDS, REMINDER_STAGES, pushConfigured, settingOn } from '@/lib/push';
 import { createNotice, deleteNotice, endNotice, setReminders } from '../../notices-actions';
 
 type Notice = {
@@ -113,7 +113,7 @@ export default async function Notices({ searchParams }: { searchParams: Promise<
         <label className="check"><input type="checkbox" name="plan_reminders" defaultChecked={planOn} />Plan ending soon, and plan has ended</label><br />
         <label className="check"><input type="checkbox" name="comeback_reminders" defaultChecked={againOn} />Buy-again reminders after a plan ends (offers only)</label>
         <table style={{ marginTop: 14 }}><thead><tr><th>Reminder</th><th>Last 30 days</th></tr></thead><tbody>
-          {REMINDER_STAGES.map((s) => <tr key={s.stage}><td>{s.label}</td><td>{Number(remindersBy[s.stage]?.sent ?? 0)} to phones · {Number(remindersBy[s.stage]?.emailed ?? 0)} emails</td></tr>)}
+          {[...REMINDER_STAGES, ...DATA_REMINDER_STAGES].map((s) => <tr key={s.stage}><td>{s.label}</td><td>{Number(remindersBy[s.stage]?.sent ?? 0)} to phones · {Number(remindersBy[s.stage]?.emailed ?? 0)} emails</td></tr>)}
         </tbody></table>
         <p style={{ marginBottom: 0 }}><button className="sm">Save reminder settings</button></p>
       </form>
