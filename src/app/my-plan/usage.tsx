@@ -44,9 +44,12 @@ export function usageOf(o: OrderView): Usage {
   // The router's EXP: stamp; until it comes, the plan's length from the start.
   const ends = o.ends_at ? new Date(o.ends_at) : plan.totalS ? new Date(started.getTime() + plan.totalS * 1000) : null;
   const now = Date.now();
-  const dataUsed = o.data_used_bytes !== null ? Number(o.data_used_bytes) : null;
+  // The router's total for ended sessions, plus whatever the sessions open right now have used (all devices).
+  const open = o.open_bytes !== null && o.open_bytes !== undefined ? Number(o.open_bytes) : 0;
+  const routerUsed = o.data_used_bytes !== null ? Number(o.data_used_bytes) : null;
+  const dataUsed = routerUsed !== null || open ? (routerUsed ?? 0) + open : null;
   // The router's own limit wins; else the plan's data size.
-  const dataTotal = o.data_left_bytes !== null && dataUsed !== null ? dataUsed + Number(o.data_left_bytes) : plan.dataTotal;
+  const dataTotal = o.data_left_bytes !== null && routerUsed !== null ? routerUsed + Number(o.data_left_bytes) : plan.dataTotal;
   const dataLeft = dataTotal !== null && dataUsed !== null ? Math.max(0, dataTotal - dataUsed) : null;
   // Finished for data only when the router itself says none is left (it is what cuts the guest off).
   const dataOut = o.data_left_bytes !== null && Number(o.data_left_bytes) === 0;
