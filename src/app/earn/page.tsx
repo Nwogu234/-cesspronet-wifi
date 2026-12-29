@@ -11,7 +11,7 @@ import { ordersForCustomer } from '@/lib/orders';
 import { balance, history, rewards, vouchers, POINTS_DAYS, VOUCHER_MAX_DAYS, VOUCHER_USE_DAYS, type Voucher } from '@/lib/points';
 import { activeLodges, chosenLodge, mainLodge } from '@/lib/lodge-choice';
 import { LodgeAsk, LodgeBar } from '../remember-lodge';
-import { taskState, TASKS } from '@/lib/tasks';
+import { taskState, TASKS, STREAK_DAYS } from '@/lib/tasks';
 import { claimTaskAction } from './actions';
 import { AppTaskButton } from './app-task';
 
@@ -237,10 +237,11 @@ async function Points({ customerId, message }: { customerId: string | null; mess
               <span className="list-txt"><b>{t.title}</b><small>{done ? 'Done' : `+${t.points} points. ${t.hint}`}</small></span>
               {done ? <span className="tag ok">✓</span>
                 : !tasks.unlocked ? null
-                : t.key === 'alerts' ? (tasks.alertsOn
-                    ? <form action={claimTaskAction}><input type="hidden" name="task" value="alerts" /><button className="sm">Get {t.points}</button></form>
-                    : <Link className="btn sm alt" href="/my-plan">Turn on</Link>)
-                : <AppTaskButton action={claimTaskAction} points={t.points} />}
+                : t.key === 'app' ? <AppTaskButton action={claimTaskAction} points={t.points} />
+                : t.key === 'alerts' && !tasks.alertsOn ? <Link className="btn sm alt" href="/my-plan">Turn on</Link>
+                : t.key === 'email' && !tasks.emailOk ? <Link className="btn sm alt" href="/profile">{tasks.hasEmail ? 'Confirm' : 'Add email'}</Link>
+                : t.key === 'streak' && tasks.streakDays < STREAK_DAYS ? <span className="tag">{Math.min(4, Math.floor(tasks.streakDays / 7))}/4 weeks</span>
+                : <form action={claimTaskAction}><input type="hidden" name="task" value={t.key} /><button className="sm">Get {t.points}</button></form>}
             </div>
           );
         })}

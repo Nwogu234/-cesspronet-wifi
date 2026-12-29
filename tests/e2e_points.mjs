@@ -195,17 +195,50 @@ ok((await big(c)) === '0' && (await text(c)).includes('Expired after 90 days'), 
 await db.query(`update point_lots set expires_at = now() + interval '90 days'`);
 
 // "Earn more CessPoints" tasks: once each, only after a real purchase
-const fresh = await register(await browser.newContext({ viewport: { width: 390, height: 844 } }), 'Bola New', 'bola-e2e@test.local', '08055556666');
+const row = (pg_, title) => pg_.locator('#tasks ~ .list-group').first().locator('.list-row', { hasText: title });
+const getBtn = (pg_, title) => row(pg_, title).getByRole('button', { name: /^Get / });
+const taskLots = async (id) => (await db.query(`select count(*)::int n, coalesce(sum(points), 0)::int p from point_lots where source = 'task' and customer_id = $1`, [id])).rows[0];
+const freshCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+const fresh = await register(freshCtx, 'Bola New', 'bola-e2e@test.local', '08055556666');
 await fresh.goto(`${B}/earn`);
-ok((await text(fresh)).includes('Earn more CessPoints') && (await text(fresh)).includes('Unlocks after your first plan') && !(await fresh.getByRole('button', { name: /^Get 100/ }).count()), 'tasks locked before a first plan');
+ok((await text(fresh)).includes('Earn more CessPoints') && (await text(fresh)).includes('Unlocks after your first plan') && !(await fresh.getByRole('button', { name: /^Get / }).count()), 'tasks locked before a first plan');
 await c.goto(`${B}/earn`);
-ok((await c.locator('#tasks').count()) === 1 && (await c.getByRole('link', { name: 'Turn on' }).count()) === 1 && !(await c.getByRole('button', { name: /^Get 100/ }).count()), 'alerts task: Turn on, and no app button outside the app');
+ok((await c.locator('#tasks').count()) === 1 && (await row(c, 'Turn on alerts').getByRole('link', { name: 'Turn on' }).count()) === 1 && !(await getBtn(c, 'Install the Cesspro app').count()), 'alerts task: Turn on, and no app button outside the app');
+// first plan: Ada already bought, so she can collect it once
+const ada0 = await taskLots(adaId);
+await getBtn(c, 'Buy your first plan').click(); await c.waitForURL(/pts=/);
+ok((await text(c)).includes('+100 CessPoints added') && (await taskLots(adaId)).p === ada0.p + 100 && (await row(c, 'Buy your first plan').innerText()).includes('Done'), 'first plan task: +100 once, then Done');
+// email: needs a confirmed email
+await db.query(`update customers set email_verified_at = null where id = $1`, [adaId]);
+await c.goto(`${B}/earn`);
+ok((await row(c, 'Confirm your email').getByRole('link', { name: 'Confirm' }).count()) === 1 && !(await getBtn(c, 'Confirm your email').count()), 'email task: Confirm link while not confirmed');
+await db.query(`update customers set email_verified_at = now() where id = $1`, [adaId]);
+await c.goto(`${B}/earn`);
+await getBtn(c, 'Confirm your email').click(); await c.waitForURL(/pts=/);
+ok((await taskLots(adaId)).p === ada0.p + 200 && (await row(c, 'Confirm your email').innerText()).includes('Done'), 'email task: +100 once confirmed');
+// 4 weeks in a row: Ada's plans are all recent
+ok((await row(c, 'Buy a plan 4 weeks in a row').innerText()).includes('0/4 weeks') && !(await getBtn(c, 'Buy a plan 4 weeks in a row').count()), 'streak task: shows weeks so far, no button yet');
+// Bola: one paid order a week for 5 weeks on a 7-day span, but a 3-day gap in the middle breaks the run
+const bolaId = (await db.query(`select id from customers where email = 'bola-e2e@test.local'`)).rows[0].id;
+const weekPlan = (await db.query(`select id, lodge_id from plans where duration_minutes = 10080 limit 1`)).rows[0];
+const addOrder = (daysAgo, i) => db.query(`insert into orders (reference, customer_id, lodge_id, plan_id, amount_kobo, status, paid_at, fulfilled_at)
+  values ($1, $2, $3, $4, 100000, 'fulfilled', now() - make_interval(days => $5), now() - make_interval(days => $5))`, ['e2e-streak-' + i, bolaId, weekPlan.lodge_id, weekPlan.id, daysAgo]);
+// gap case: weeks at 34, 27, (gap: 20 → next at 10), 3 days ago → runs of 14 and ~10 days
+for (const [i, d] of [[1, 34], [2, 27], [3, 10], [4, 3]]) await addOrder(d, i);
+await fresh.goto(`${B}/earn`);
+ok(!(await getBtn(fresh, 'Buy a plan 4 weeks in a row').count()) && (await row(fresh, 'Buy a plan 4 weeks in a row').innerText()).includes('2/4 weeks'), 'streak: a gap over 2 days breaks the run');
+await addOrder(19, 5); // fills the gap: 34 → now is one run
+await fresh.goto(`${B}/earn`);
+const b0 = await taskLots(bolaId);
+await getBtn(fresh, 'Buy a plan 4 weeks in a row').click();
+await fresh.waitForURL(/pts=/);
+ok((await taskLots(bolaId)).p === b0.p + 200 && (await row(fresh, 'Buy a plan 4 weeks in a row').innerText()).includes('Done'), 'streak: 4 weeks covered pays 200 once');
 // a saved phone that alerts can't reach (made-up subscription): no points
 await db.query(`insert into push_subscriptions (customer_id, endpoint, p256dh, auth) values ($1, 'https://fcm.googleapis.com/fcm/send/e2e-fake', 'BAbc', 'xyz')`, [adaId]);
 await c.goto(`${B}/earn`);
-const lotsBefore = (await db.query(`select count(*)::int n from point_lots where source = 'task'`)).rows[0].n;
-await c.getByRole('button', { name: 'Get 100' }).click(); await c.waitForURL(/pts=/);
-ok((await text(c)).includes('Alerts are not reaching this phone yet') && (await db.query(`select count(*)::int n from point_lots where source = 'task'`)).rows[0].n === lotsBefore, 'alerts that never arrive earn nothing');
+const lotsBefore = (await taskLots(adaId)).n;
+await getBtn(c, 'Turn on alerts').click(); await c.waitForURL(/pts=/);
+ok((await text(c)).includes('Alerts are not reaching this phone yet') && (await taskLots(adaId)).n === lotsBefore, 'alerts that never arrive earn nothing');
 await db.query(`delete from push_subscriptions where endpoint like '%e2e-fake'`);
 // inside the installed app: collect once, even with two taps at the same moment
 const appCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await cctx.storageState() });
@@ -213,13 +246,17 @@ await appCtx.addInitScript(() => { const m = window.matchMedia.bind(window); win
 const a1 = await appCtx.newPage(), a2 = await appCtx.newPage();
 await a1.goto(`${B}/earn`); await a2.goto(`${B}/earn`);
 const before2 = Number((await big(a1)).replace(/,/g, ''));
-await Promise.all([a1.getByRole('button', { name: 'Get 100' }).click(), a2.getByRole('button', { name: 'Get 100' }).click()]);
+const appBefore = await taskLots(adaId);
+await Promise.all([getBtn(a1, 'Install the Cesspro app').click(), getBtn(a2, 'Install the Cesspro app').click()]);
 await Promise.all([a1.waitForURL(/pts=/), a2.waitForURL(/pts=/)]);
-const appLots = await db.query(`select count(*)::int n, sum(points)::int p from point_lots where source = 'task' and customer_id = $1`, [adaId]);
-ok(appLots.rows[0].n === 1 && appLots.rows[0].p === 100, 'app task paid once: ' + JSON.stringify(appLots.rows[0]));
+const appLots = await taskLots(adaId);
+ok(appLots.n === appBefore.n + 1 && appLots.p === appBefore.p + 100, 'app task paid once: ' + JSON.stringify(appLots));
 await a1.goto(`${B}/earn`);
-ok(Number((await big(a1)).replace(/,/g, '')) === before2 + 100 && (await text(a1)).includes('Bonus: install the cesspro app') && !(await a1.getByRole('button', { name: 'Get 100' }).count()), 'app task: +100, in history, done');
+ok(Number((await big(a1)).replace(/,/g, '')) === before2 + 100 && (await text(a1)).includes('Bonus: install the cesspro app') && !(await getBtn(a1, 'Install the Cesspro app').count()), 'app task: +100, in history, done');
+await a1.addStyleTag({ content: '.app-tabs, nextjs-portal { display: none !important }' });
+await a1.locator('#tasks ~ .list-group').first().screenshot({ path: '/tmp/e2e/earn-tasks-list.png' });
 await shot(a1, 'earn-tasks');
+await db.query(`delete from orders where reference like 'e2e-streak-%'`);
 
 // ---------------------------------------------------------------- Ambassadors
 const s = await register(await browser.newContext({ viewport: { width: 390, height: 844 } }), 'Chiamaka Obi', 'chi@test.local', '08033334444');
