@@ -39,8 +39,10 @@ export function usageOf(o: OrderView): Usage {
     return { kind: 'unknown', why: o.router_seen_at ? 'Usage shows here after you first connect.' : `Usage for ${o.lodge_name} is not available yet.`, plan };
   }
   const checked = new Date(o.last_synced_at);
-  if (!o.first_used_at) return { kind: 'waiting', checked, plan };
-  const started = new Date(o.first_used_at);
+  // Online right now but no start saved yet (it is saved with the next report): started when the oldest open session did.
+  const openUp = o.open_uptime !== null && o.open_uptime !== undefined ? Number(o.open_uptime) : null;
+  if (!o.first_used_at && openUp === null) return { kind: 'waiting', checked, plan };
+  const started = o.first_used_at ? new Date(o.first_used_at) : new Date(checked.getTime() - openUp! * 1000);
   // The router's EXP: stamp; until it comes, the plan's length from the start.
   const ends = o.ends_at ? new Date(o.ends_at) : plan.totalS ? new Date(started.getTime() + plan.totalS * 1000) : null;
   const now = Date.now();

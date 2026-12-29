@@ -16,6 +16,8 @@ export type OrderView = {
   duration_minutes: number | null; data_mb: number | null; data_used_bytes: string | null; ends_at: Date | null; router_seen_at: Date | null;
   /** Bytes in the code's sessions open right now (not yet in the router's user total). Added only for display. */
   open_bytes: string | null;
+  /** Longest open session's uptime, in seconds (from the same report). */
+  open_uptime: string | null;
   /** The router's own total for the code's ended sessions, from its latest user list. */
   user_bytes: string | null;
 };
@@ -31,6 +33,9 @@ const ORDER_SELECT = `
          case when o.status = 'fulfilled' and c.code is not null then
            (select sum(coalesce(rs.bytes_in, 0) + coalesce(rs.bytes_out, 0)) from router_sessions rs join routers rt on rt.id = rs.router_id
              where rt.lodge_id = o.lodge_id and rs.user_name = c.code) end as open_bytes,
+         case when o.status = 'fulfilled' and c.code is not null then
+           (select max(rs.uptime_seconds) from router_sessions rs join routers rt on rt.id = rs.router_id
+             where rt.lodge_id = o.lodge_id and rs.user_name = c.code) end as open_uptime,
          case when o.status = 'fulfilled' and c.code is not null then
            (select ru.bytes_in + ru.bytes_out from router_users ru join routers rt on rt.id = ru.router_id
              where rt.lodge_id = o.lodge_id and ru.name = c.code limit 1) end as user_bytes
