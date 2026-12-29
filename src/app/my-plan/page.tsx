@@ -13,6 +13,7 @@ import { LodgeAsk, LodgeBar, RememberLodge } from '../remember-lodge';
 import { LodgePlans } from '../lodge-plans';
 import { PushOptIn } from '../push-optin';
 import { CopyCode } from '../copy-code';
+import { InstallBar } from '../pwa';
 import { UsagePanel, usageOf, usageShort } from './usage';
 
 const connectUrl = (o: OrderView) =>
@@ -45,6 +46,7 @@ export default async function MyWifi() {
   return (
     <>
       <h1 className="page-title">My WiFi</h1>
+      <InstallBar />
       {lodge && fromPhone && <RememberLodge slug={lodge.slug} days={LODGE_COOKIE_DAYS} loggedIn={Boolean(customer)} />}
       {lodge && <LodgeBar name={lodge.name} />}
       <Notices lodgeIds={lodge ? [lodge.id] : []} />
@@ -85,6 +87,10 @@ export default async function MyWifi() {
           </div>
         </section>
       )}
+      {/* Under the plan card: one tap to be told before the data or the days run out. Hidden once alerts are on. */}
+      {latest && key && customer && latest.status === 'fulfilled' && latest.code && (
+        <PushOptIn publicKey={key} lodge={lodge?.slug} remind={latest.data_mb ? 'data' : 'time'} />
+      )}
 
 
       {pts && <Link href="/earn" className="points-strip">
@@ -107,7 +113,7 @@ export default async function MyWifi() {
         </details>
       )}
 
-      {key && customer && <PushOptIn publicKey={key} lodge={lodge?.slug} compact />}
+      {key && customer && !latest && <PushOptIn publicKey={key} lodge={lodge?.slug} compact />}
       {lodge && latest && <p className="center"><Link className="btn alt" href={`/l/${lodge.slug}#plans`}>Buy another plan</Link></p>}
     </>
   );

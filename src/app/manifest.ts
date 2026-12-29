@@ -14,6 +14,8 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: '#ffffff',
     theme_color: '#000080',
     categories: ['utilities', 'shopping'],
+    // Lets Chrome on Android tell the site the app is already installed, so My WiFi stops asking.
+    related_applications: [{ platform: 'webapp', url: '/manifest.webmanifest' }],
     icons: [
       { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

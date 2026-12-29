@@ -40,7 +40,9 @@ async function save(sub: PushSubscription, wantsPromos: boolean, lodge?: string)
  * Once alerts are on for this phone the box disappears (CLEMENCE, 27 Dec); turning them off, or offers, is only on
  * Profile, which passes `manage`.
  */
-export function PushOptIn({ publicKey, lodge, compact, manage }: { publicKey: string; lodge?: string; compact?: boolean; manage?: boolean }) {
+export function PushOptIn({ publicKey, lodge, compact, manage, remind }: { publicKey: string; lodge?: string; compact?: boolean; manage?: boolean;
+  /** A one-tap button under the plan card instead of the box (CLEMENCE, 29 Dec): "data" for plans with a data limit. */
+  remind?: 'data' | 'time' }) {
   const [state, setState] = useState<State>('loading');
   const [justOn, setJustOn] = useState(false);
   const [promos, setPromos] = useState(true);
@@ -106,6 +108,19 @@ export function PushOptIn({ publicKey, lodge, compact, manage }: { publicKey: st
   if (!manage && state === 'on') {
     // Already on: nothing to show here. Right after turning on, say once where to turn it off.
     return justOn ? <div className="note ok pushbox-done">🔔 Alerts are on. You can turn them off in <a href="/profile">Profile</a>.</div> : null;
+  }
+  if (remind) {
+    // Under the plan card: one button, same job as "Turn on alerts". Offers stay as the guest last chose (on by default).
+    if (state === 'ios-install') return <p className="remind-note">To get reminders on iPhone, install the app first (top of this page).</p>;
+    if (state === 'blocked') return <p className="remind-note">Reminders are blocked. Allow notifications for this site in your browser settings.</p>;
+    return (
+      <div className="remind">
+        <button className="alt remind-btn" onClick={turnOn} disabled={state === 'working'}>
+          <span aria-hidden>🔔</span> {state === 'working' ? 'Turning on…' : remind === 'data' ? 'Let me know when my data is finishing' : 'Let me know when my plan is ending'}
+        </button>
+        {error && <div className="note bad">{error}</div>}
+      </div>
+    );
   }
   return (
     <div className={`card pushbox${compact ? ' compact' : ''}`}>
