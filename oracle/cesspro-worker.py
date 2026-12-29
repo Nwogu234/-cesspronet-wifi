@@ -214,19 +214,23 @@ class Router:
         res = self.rest('GET', '/system/resource')
         ident = self.rest('GET', '/system/identity')
         clock = self.rest('GET', '/system/clock')
-        sessions = [{
-            'user': a.get('user'), 'mac': a.get('mac-address'), 'address': a.get('address'),
-            'uptime': seconds(a.get('uptime')), 'bytes_in': a.get('bytes-in'), 'bytes_out': a.get('bytes-out'),
-        } for a in self.rest('GET', '/ip/hotspot/active')]
+        # Users FIRST, then open sessions. A user's totals only grow when a session ends, so a session that ends
+        # between the two reads is then in neither list (a little low for one report), never in both (counted
+        # twice for good). The site counts open sessions toward the totals only when it sees this order.
         users = [{
             'name': u.get('name'), 'id': u.get('.id'), 'profile': u.get('profile'), 'comment': u.get('comment', ''),
             'disabled': u.get('disabled'), 'bytes_in': u.get('bytes-in'), 'bytes_out': u.get('bytes-out'),
             'limit_bytes_total': u.get('limit-bytes-total'), 'uptime': seconds(u.get('uptime')),
         } for u in self.rest('GET', '/ip/hotspot/user') if u.get('default') != 'true']
+        sessions = [{
+            'user': a.get('user'), 'mac': a.get('mac-address'), 'address': a.get('address'),
+            'uptime': seconds(a.get('uptime')), 'bytes_in': a.get('bytes-in'), 'bytes_out': a.get('bytes-out'),
+        } for a in self.rest('GET', '/ip/hotspot/active')]
         return {
             'identity': ident.get('name'), 'version': res.get('version'), 'board': res.get('board-name'),
             'uptime': seconds(res.get('uptime')), 'cpu': res.get('cpu-load'),
             'clock': f"{clock.get('date')} {clock.get('time')}", 'sessions': sessions, 'users': users,
+            'read_order': 'users_then_sessions',
         }
 
     # ---- commands; every value is checked before it goes anywhere
